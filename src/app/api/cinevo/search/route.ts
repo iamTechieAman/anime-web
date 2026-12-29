@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-const TMDB_KEY = "a46c50a0ccb1bafe2b15665df7fad7e1";
+const TMDB_KEY = process.env.TMDB_API_KEY || '';
 const TMDB_BASE = "https://api.themoviedb.org/3";
 const IMG_BASE = "https://image.tmdb.org/t/p";
 
@@ -9,13 +9,14 @@ export async function GET(request: Request) {
         const { searchParams } = new URL(request.url);
         const q = searchParams.get("q");
 
-        if (!q) {
+        if (!q || q.length > 200) {
             return NextResponse.json({ error: "Missing q parameter" }, { status: 400 });
         }
 
+        if (!TMDB_KEY) return NextResponse.json({error:'Metadata unavailable'},{status:503});
         const res = await fetch(
             `${TMDB_BASE}/search/multi?api_key=${TMDB_KEY}&query=${encodeURIComponent(q)}&language=en-US&page=1&include_adult=false`,
-            { next: { revalidate: 300 } }
+            { cache: 'no-store', signal: AbortSignal.timeout(8000), redirect: 'error' }
         );
 
         if (!res.ok) throw new Error(`TMDB API error: ${res.status}`);
@@ -39,7 +40,7 @@ export async function GET(request: Request) {
 
         return NextResponse.json({ results, total_results: data.total_results });
     } catch (error: any) {
-        console.error("CinEvo Search API error:", error);
+        // No upstream URL or credentials in logs.
         return NextResponse.json({ error: "Search failed" }, { status: 500 });
     }
 }

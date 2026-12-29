@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next/dist/types";
 import Script from "next/script";
 import "./globals.css";
 import { Toaster } from "react-hot-toast";
@@ -11,12 +11,13 @@ import GlobalErrorListener from "@/components/GlobalErrorListener";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import { Analytics } from "@vercel/analytics/next";
 import { AdBlockProvider } from "@/context/AdBlockContext";
-import { ClerkProvider } from "@clerk/nextjs";
-import { getClerkPublishableKey } from "@/lib/clerkConfig";
-import { safeJsonLd } from "@/lib/sanitizer";
+import { OptionalAuthProvider } from "@/context/OptionalAuth";
+import { getClerkPublishableKey, isClerkServerConfigured } from "@/lib/clerkConfig";
+import { getSiteOrigin, SITE_DESCRIPTION } from "@/lib/seo/site";
+import ServiceWorkerRegistration from "@/components/ServiceWorkerRegistration";
 
 
-export const viewport = {
+export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   minimumScale: 1,
@@ -30,67 +31,14 @@ export const viewport = {
 };
 
 export const metadata: Metadata = {
-  metadataBase: new URL('https://www.toonplayer.in'),
+  metadataBase: new URL(getSiteOrigin()),
   title: {
-    default: "ToonPlayer – Watch Free Anime, Movies & TV Shows Online",
+    default: "ToonPlayer",
     template: "%s | ToonPlayer",
   },
-  alternates: { canonical: "https://www.toonplayer.in" },
-
-  description: "ToonPlayer is a free HD streaming platform to watch anime, movies, and TV shows online in 1080p. No ads, no subscription. Stream the latest anime episodes, blockbuster movies, and trending TV series on any device.",
-  keywords: [
-    // Brand
-    "toonplayer", "toon player", "toonplayer.in",
-    // Core intent
-    "watch anime online free", "watch movies online free", "watch TV shows online free",
-    "free anime streaming site", "free HD movie streaming", "online streaming platform",
-    // Content types
-    "anime episodes", "dubbed anime", "subbed anime", "anime movies",
-    "Hollywood movies", "Bollywood movies", "Korean drama online",
-    "web series online", "OTT platform free",
-    // Quality
-    "1080p streaming", "HD quality anime", "no ads streaming",
-    // Alternatives (discovery)
-    "crunchyroll alternative free", "Netflix free alternative",
-    "gogoanime alternative", "animixplay alternative",
-    // Long-tail
-    "watch demon slayer online", "watch one piece online", "watch naruto online",
-    "latest anime 2025", "new anime season", "anime recommendation AI",
-  ],
-  authors: [{ name: "ToonPlayer Team", url: "https://www.toonplayer.in" }],
-  creator: "ToonPlayer",
-  publisher: "ToonPlayer",
-  openGraph: {
-    title: "ToonPlayer – Watch Free Anime, Movies & TV Shows in HD",
-    description: "Stream anime, movies, and TV shows for free in HD quality. No ads, no registration required. ToonPlayer — your premium streaming experience.",
-    url: 'https://www.toonplayer.in',
-    siteName: 'ToonPlayer',
-    images: [
-      { url: '/og-image.png', width: 1200, height: 630, alt: 'ToonPlayer – Free HD Anime & Movie Streaming' },
-      { url: '/icon.png', width: 512, height: 512, alt: 'ToonPlayer Logo' },
-    ],
-    type: 'website',
-    locale: 'en_US',
-  },
-  twitter: {
-    card: 'summary_large_image',
-    title: 'ToonPlayer – Watch Free Anime & Movies Online',
-    description: 'Free HD streaming for anime, movies, and TV shows. No ads. Stream on any device at ToonPlayer.in',
-    images: ['/og-image.png'],
-    creator: '@toonplayer',
-    site: '@toonplayer',
-  },
-  robots: {
-    index: true,
-    follow: true,
-    googleBot: {
-      index: true,
-      follow: true,
-      'max-video-preview': -1,
-      'max-image-preview': 'large',
-      'max-snippet': -1,
-    },
-  },
+  description: SITE_DESCRIPTION,
+  // Default to noindex; only explicit public metadata enables indexing.
+  robots: { index: false, follow: false },
   category: 'entertainment',
   icons: {
     icon: [
@@ -118,115 +66,14 @@ export default async function RootLayout({
   return (
     <html lang="en" className="dark" suppressHydrationWarning>
       <head>
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{
-             __html: safeJsonLd({
-               "@context": "https://schema.org",
-               "@graph": [
-                 {
-                   "@type": "WebSite",
-                   "@id": "https://www.toonplayer.in/#website",
-                   "url": "https://www.toonplayer.in",
-                   "name": "ToonPlayer",
-                   "alternateName": ["Toon Player", "ToonPlayer.in"],
-                   "description": "Free HD streaming platform for anime, movies, and TV shows. No ads, no subscription needed.",
-                   "potentialAction": {
-                     "@type": "SearchAction",
-                     "target": {
-                       "@type": "EntryPoint",
-                       "urlTemplate": "https://www.toonplayer.in/search?query={search_term_string}"
-                     },
-                     "query-input": "required name=search_term_string"
-                   },
-                   "inLanguage": "en-US"
-                 },
-                 {
-                   "@type": "Organization",
-                   "@id": "https://www.toonplayer.in/#organization",
-                   "name": "ToonPlayer",
-                   "alternateName": "Toon Player",
-                   "url": "https://www.toonplayer.in",
-                   "logo": {
-                     "@type": "ImageObject",
-                     "url": "https://www.toonplayer.in/icon.png",
-                     "width": 512,
-                     "height": 512
-                   },
-                   "description": "ToonPlayer is a free streaming platform providing anime, movies, and TV shows in HD quality with no ads.",
-                   "sameAs": [
-                     "https://twitter.com/toonplayer",
-                     "https://github.com/iamTechieAman"
-                   ]
-                 },
-                 {
-                   "@type": "WebApplication",
-                   "@id": "https://www.toonplayer.in/#webapp",
-                   "name": "ToonPlayer",
-                   "url": "https://www.toonplayer.in",
-                   "applicationCategory": "EntertainmentApplication",
-                   "operatingSystem": "Web, Android, iOS",
-                   "offers": {
-                     "@type": "Offer",
-                     "price": "0",
-                     "priceCurrency": "USD"
-                   },
-                   "description": "Stream anime, movies, and TV shows for free. Watch on mobile, tablet, and desktop."
-                 },
-                 {
-                   "@type": "FAQPage",
-                   "@id": "https://www.toonplayer.in/#faq",
-                   "mainEntity": [
-                     {
-                       "@type": "Question",
-                       "name": "Is ToonPlayer free?",
-                       "acceptedAnswer": {
-                         "@type": "Answer",
-                         "text": "Yes, ToonPlayer is completely free. No subscription or registration required to watch anime, movies, and TV shows."
-                       }
-                     },
-                     {
-                       "@type": "Question",
-                       "name": "What can I watch on ToonPlayer?",
-                       "acceptedAnswer": {
-                         "@type": "Answer",
-                         "text": "ToonPlayer offers a large catalog of anime series, anime movies, Hollywood films, Bollywood movies, Korean dramas, and international TV shows in HD quality."
-                       }
-                     },
-                     {
-                       "@type": "Question",
-                       "name": "Does ToonPlayer have ads?",
-                       "acceptedAnswer": {
-                         "@type": "Answer",
-                         "text": "ToonPlayer includes a built-in AdBlock toggle that can eliminate ads for a clean, premium streaming experience."
-                       }
-                     },
-                     {
-                       "@type": "Question",
-                       "name": "Is ToonPlayer available on mobile?",
-                       "acceptedAnswer": {
-                         "@type": "Answer",
-                         "text": "Yes, ToonPlayer is fully optimized for Android and iOS devices and can be installed as a Progressive Web App (PWA) for an app-like experience."
-                       }
-                     }
-                   ]
-                 }
-               ]
-             })
-          }}
-        />
-
         {/* DNS Prefetch & Preconnect for critical third-party domains */}
         <link rel="preconnect" href="https://image.tmdb.org" />
         <link rel="preconnect" href="https://api.themoviedb.org" />
         <link rel="dns-prefetch" href="https://s4.anilist.co" />
         <link rel="dns-prefetch" href="https://graphql.anilist.co" />
-        <link rel="dns-prefetch" href="https://vidlink.pro" />
-        <link rel="dns-prefetch" href="https://vidsrc.me" />
 
         <meta name="mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-        <meta name="theme-color" content="#050505" />
         <link rel="apple-touch-icon" href="/icon.png" />
         
         {/* Google Search Console Verification */}
@@ -236,8 +83,9 @@ export default async function RootLayout({
         className="font-inter antialiased bg-[#09090B] text-white transition-colors duration-[250ms] selection:bg-violet-500/25"
         suppressHydrationWarning
       >
-        <ClerkProvider
-          publishableKey={getClerkPublishableKey()}
+        <ServiceWorkerRegistration />
+        <OptionalAuthProvider
+          publishableKey={isClerkServerConfigured() ? getClerkPublishableKey() : undefined}
           signInUrl="/login"
           signUpUrl="/register"
           signInFallbackRedirectUrl="/"
@@ -358,7 +206,7 @@ export default async function RootLayout({
               </NotificationProvider>
             </MobileUIProvider>
           </AdBlockProvider>
-        </ClerkProvider>
+        </OptionalAuthProvider>
       </body>
     </html>
   );

@@ -9,24 +9,27 @@
     "deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
     "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "typecheck": "tsc --noEmit",
+    "test:metadata": "node scripts/run-metadata-test.mjs",
+    "test:seo": "node --experimental-strip-types --test scripts/seo-regression.test.mjs",
+    "refresh:metadata": "REFRESH_STATIC_METADATA=true node scripts/generate-static-data.js",
+    "test:security": "node --experimental-transform-types --test scripts/security-regression.test.mjs",
+    "test:pwa": "node --test scripts/pwa-regression.test.mjs",
+    "test": "npm run test:metadata && npm run test:security && npm run test:seo && npm run test:pwa",
+    "test:ui": "node tests/ui-microinteractions.cjs"
   },
   "dependencies": {
-    "@capacitor/android": "^8.0.1",
     "@capacitor/app": "^8.0.0",
-    "@capacitor/assets": "^3.0.5",
-    "@capacitor/cli": "^8.0.1",
-    "@capacitor/core": "^8.0.1",
+    "@capacitor/core": "^8.3.5",
     "@clerk/nextjs": "^7.4.1",
-    "@ducanh2912/next-pwa": "^10.2.9",
     "@vercel/analytics": "^2.0.1",
     "@vercel/speed-insights": "^2.0.0",
     "@vidstack/react": "1.12.12",
     "artplayer": "^5.3.0",
     "artplayer-plugin-chromecast": "^1.1.0",
-    "axios": "^1.13.6",
+    "axios": "^1.23.0",
     "bcryptjs": "^3.0.3",
-    "cheerio": "^1.2.0",
     "clsx": "^2.1.1",
     "date-fns": "^4.1.0",
     "framer-motion": "^12.29.0",
@@ -36,8 +39,8 @@
     "jose": "^6.2.2",
     "lucide-react": "^0.563.0",
     "media-icons": "^0.10.0",
-    "mongoose": "^9.5.0",
-    "next": "16.1.4",
+    "mongoose": "^9.14.1",
+    "next": "16.5.3",
     "react": "19.2.3",
     "react-dom": "19.2.3",
     "react-hot-toast": "^2.6.0",
@@ -48,7 +51,7 @@
     "tailwind-merge": "^3.4.0",
     "vidstack": "1.12.12",
     "web-push": "^3.6.7",
-    "zod": "^4.3.6",
+    "zod": "^4.6.7",
     "zustand": "^5.0.14"
   },
   "devDependencies": {
@@ -62,12 +65,16 @@
     "@types/web-push": "^3.6.4",
     "esbuild": "^0.27.3",
     "eslint": "^9",
-    "eslint-config-next": "16.1.4",
+    "eslint-config-next": "16.5.3",
     "netlify-plugin-cache": "^1.0.3",
     "puppeteer": "^24.42.0",
     "tailwindcss": "^4",
     "typescript": "^5",
-    "wrangler": "^4.72.0"
+    "wrangler": "^4.72.0",
+    "@capacitor/android": "^8.3.5",
+    "@capacitor/cli": "^8.3.5",
+    "@capacitor/assets": "^4.0.0",
+    "cheerio": "^1.2.0"
   },
   "overrides": {
     "@types/react": "^19",
@@ -76,5 +83,8 @@
       "react": "$react",
       "react-dom": "$react-dom"
     }
+  },
+  "engines": {
+    "node": ">=22"
   }
 }

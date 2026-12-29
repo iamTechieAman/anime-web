@@ -1,42 +1,36 @@
 import mongoose from 'mongoose';
 
-let cached = (global as any).mongoose;
+type ConnectionCache = {
+  conn: typeof mongoose | null;
+  promise: Promise<typeof mongoose> | null;
+};
 
-if (!cached) {
-  cached = (global as any).mongoose = { conn: null, promise: null };
-}
+const globalCache = globalThis as typeof globalThis & { toonplayerMongoose?: ConnectionCache };
+const cached = globalCache.toonplayerMongoose ??= { conn: null, promise: null };
 
-async function connectToDatabase() {
-  const MONGODB_URI = process.env.MONGODB_URI;
-
-  if (!MONGODB_URI) {
-    console.warn('[DB] MONGODB_URI is not defined — database features are disabled.');
-    throw new Error('Database not configured. Set MONGODB_URI in your environment variables.');
-  }
-
-  if (cached.conn) {
-    return cached.conn;
-  }
-
+async function connectToDatabase(): Promise<typeof mongoose> {
+  const uri = process.env.MONGODB_URI;
+  if (!uri) throw new Error('Database not configured');
+  if (cached.conn?.connection.readyState === 1) return cached.conn;
+  if (cached.conn) { cached.conn = null; cached.promise = null; }
   if (!cached.promise) {
-    const opts = {
+    cached.promise = mongoose.connect(uri, {
       bufferCommands: false,
-    };
-
-    cached.promise = mongoose.connect(MONGODB_URI, opts).then((mongoose) => {
-      console.log('Successfully connected to MongoDB.');
-      return mongoose;
+      maxPoolSize: 5,
+      minPoolSize: 0,
+      maxIdleTimeMS: 30_000,
+      serverSelectionTimeoutMS: 5_000,
+      connectTimeoutMS: 5_000,
+      socketTimeoutMS: 15_000,
     });
   }
-  
+  const pending = cached.promise;
   try {
-    cached.conn = await cached.promise;
-  } catch (e) {
-    cached.promise = null;
-    throw e;
+    cached.conn = await pending;
+    return cached.conn;
+  } catch (err) {
+    if (cached.promise === pending) { cached.conn = null; cached.promise = null; }
+    throw err;
   }
-
-  return cached.conn;
 }
-
 export default connectToDatabase;

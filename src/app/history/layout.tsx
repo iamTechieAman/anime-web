@@ -1,9 +1,6 @@
-import { Metadata } from "next";
+import { privateMetadata } from "@/lib/seo/site";
 
-export const metadata: Metadata = {
-    title: "Watch History | ToonPlayer",
-    description: "Track your watched movies, TV series, and anime with progress resume.",
-};
+export const metadata = privateMetadata('History', 'Your personal viewing activity.');
 
 export default function Layout({ children }: { children: React.ReactNode }) {
     return <>{children}</>;

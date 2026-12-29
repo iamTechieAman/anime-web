@@ -1,9 +1,6 @@
-import { Metadata } from "next";
+import { publicMetadata } from "@/lib/seo/site";
 
-export const metadata: Metadata = {
-    title: "Contact & Support | ToonPlayer",
-    description: "Get in touch with the ToonPlayer team for assistance, bug reports, and DMCA inquiries.",
-};
+export const metadata = publicMetadata('/contact');
 
 export default function Layout({ children }: { children: React.ReactNode }) {
     return <>{children}</>;

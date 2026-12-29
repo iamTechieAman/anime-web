@@ -1,6 +1,6 @@
 "use client";
 
-import { SignInButton, SignUpButton } from "@clerk/nextjs";
+
 import { Film, Play, Sparkles, Tv, ShieldCheck, Check, Star, Zap } from "lucide-react";
 import { useEffect, useState } from "react";
 import Image from "next/image";

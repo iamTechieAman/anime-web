@@ -84,9 +84,9 @@ export const RowSkeleton = memo(function RowSkeleton({ count = 6 }: { count?: nu
 // --- Grid Skeleton (Symmetrical multi-column responsive grid matching browse/genres) ---
 export const GridSkeleton = memo(function GridSkeleton({ count = 14 }: { count?: number }) {
     return (
-        <div className="responsive-grid">
+        <div role="status" aria-label="Loading catalog" className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7 gap-3 sm:gap-4 md:gap-5 w-full">
             {Array.from({ length: count }).map((_, i) => (
-                <div key={i} className="w-full">
+                <div key={i} aria-hidden="true" className="w-full">
                     <div className="relative w-full aspect-[2/3] rounded-[18px] overflow-hidden shimmer-card bg-zinc-900 border border-white/5 mb-2.5 shadow-md" />
                     <div className="px-0.5 space-y-1.5">
                         <div className="h-3.5 rounded-md w-4/5 shimmer-card bg-zinc-900" />

@@ -138,7 +138,7 @@ export default function CommandPalette({ isOpen, onClose }: CommandPaletteProps)
             });
             list.push({
                 type: "system",
-                title: "AI Discovery",
+                title: "Catalog Discovery",
                 action: () => {
                     router.push("/discover", { scroll: false });
                     onClose();
@@ -295,7 +295,7 @@ export default function CommandPalette({ isOpen, onClose }: CommandPaletteProps)
                     animate={{ opacity: 1, scale: 1, y: 0 }}
                     exit={{ opacity: 0, scale: 0.96, y: -20 }}
                     onClick={e => e.stopPropagation()}
-                    className="w-[90vw] sm:w-[420px] md:w-[480px] bg-bg-elevated/95 border border-white/10 rounded-2xl shadow-2xl overflow-hidden backdrop-blur-2xl flex flex-col"
+                    className="tp-search-expand bg-bg-elevated/95 border border-white/10 rounded-2xl shadow-2xl overflow-hidden backdrop-blur-2xl flex flex-col"
                 >
                     {/* Header Input */}
                     <div className="flex items-center gap-3 p-4 border-b border-white/10 shrink-0">
@@ -395,19 +395,19 @@ export default function CommandPalette({ isOpen, onClose }: CommandPaletteProps)
                     <div 
                         id="command-palette-results"
                         role="listbox"
-                        aria-label="Search suggestions"
+                        aria-label="Search suggestions" aria-busy={loading}
                         className="flex-1 overflow-y-auto p-3 space-y-4 min-h-[260px] max-h-[60vh] md:max-h-[420px] rounded-xl backdrop-blur-xl bg-black/40 border border-white/5 mx-3 mb-3 scrollbar-thin"
                     >
                         {loading && results.length === 0 && (
-                            <div className="py-12 flex flex-col items-center justify-center gap-2 text-zinc-500 text-xs font-bold">
-                                <Loader2 className="w-5 h-5 animate-spin text-accent" />
-                                <span>Loading matched titles...</span>
+                            <div role="status" className="space-y-2">
+                                <span className="sr-only">Loading matched titles...</span>
+                                {Array.from({length:4}, (_,i) => <div key={i} aria-hidden="true" className="flex items-center gap-3 p-2 h-14"><span className="skeleton-shine w-9 h-12 rounded-md" /><span className="skeleton-shine h-3 w-2/3 rounded" /></div>)}
                             </div>
                         )}
 
                         {/* Search Results */}
                         {results.length > 0 && (
-                            <div className={loading ? "opacity-70 transition-opacity duration-150" : "transition-opacity duration-150"}>
+                            <div className={loading ? "opacity-70 transition-opacity duration-150" : "tp-skeleton-handoff transition-opacity duration-150"}>
                                 <div className="flex items-center justify-between px-3 mb-2">
                                     <p className="text-[10px] font-black tracking-widest text-zinc-500 uppercase">Search Results</p>
                                     {loading && <Loader2 className="w-3 h-3 animate-spin text-accent" />}
@@ -610,7 +610,7 @@ export default function CommandPalette({ isOpen, onClose }: CommandPaletteProps)
                                         }`}
                                     >
                                         <Sparkles className="w-4 h-4 shrink-0 text-amber-400" />
-                                        <span className="text-xs font-bold">AI Discovery</span>
+                                        <span className="text-xs font-bold">Catalog Discovery</span>
                                     </button>
                                 </div>
                             </div>

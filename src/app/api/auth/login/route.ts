@@ -1,66 +1,33 @@
-import { NextResponse } from 'next/server';
-import { z } from 'zod';
 import { comparePassword } from '@/lib/hashing';
-import { signToken } from '@/lib/auth';
-import { logSecurityEvent, isRateLimited } from '@/lib/security';
-import { sanitizeObject } from '@/lib/sanitizer';
+import { signToken, isLegacyAuthConfigured } from '@/lib/auth';
+import { clientAddress, isRateLimited, logSecurityEvent, readJson, RequestError } from '@/lib/security';
+import { loginSchema } from '@/lib/account-input';
+import { privateJson, routeError } from '@/lib/account-route';
 import connectToDatabase from '@/lib/db';
 import { User } from '@/models/User';
 
-const loginSchema = z.object({
-  email: z.string().email(),
-  password: z.string(),
-});
+// A valid dummy bcrypt hash ensures unknown accounts take the password-check path.
+const DUMMY_HASH = '$2b$12$C6UzMDM.H6dfI/f/IKcEe.3JU8BqaLraHKaMDtRYM.3V/51vXBqwS';
 
 export async function POST(req: Request) {
-  const ip = req.headers.get('x-forwarded-for') || 'unknown';
-
-  if (isRateLimited(`login-${ip}`)) {
-    logSecurityEvent({ event: 'suspicious_traffic', ip, details: 'Login rate limit exceeded' });
-    return NextResponse.json({ error: 'Too many attempts. Try again later.' }, { status: 429 });
-  }
-
   try {
-    let body = await req.json();
-    body = sanitizeObject(body); // SANITIZE INPUT
-    const validated = loginSchema.parse(body);
-
+    if (!isLegacyAuthConfigured()) throw new RequestError(503, 'Account sign-in unavailable');
+    if (isRateLimited('login-ip:' + clientAddress(req), 30, 60_000)) throw new RequestError(429, 'Too many attempts. Try again later.');
+    const validated = loginSchema.parse(await readJson(req));
+    if (isRateLimited('login-account:' + validated.email, 5, 60_000)) throw new RequestError(429, 'Too many attempts. Try again later.');
     await connectToDatabase();
-    const user = await User.findOne({ email: validated.email });
-
-    if (!user || !(await comparePassword(validated.password, user.password || ''))) {
-      logSecurityEvent({ event: 'auth_failure', ip, details: `Invalid login for ${validated.email}` });
-      return NextResponse.json({ error: 'Invalid credentials' }, { status: 401 });
+    const user = await User.findOne({ email: validated.email }).select('name email role +password').maxTimeMS(5000);
+    const passwordMatches = await comparePassword(validated.password, user?.password || DUMMY_HASH);
+    if (!user?.password || !passwordMatches) {
+      logSecurityEvent({ event: 'auth_failure' });
+      return privateJson({ error: 'Invalid credentials' }, 401);
     }
-
-    // AUTH SUCCESS - Generate JWT
-    const token = await signToken({
-      userId: user._id.toString(),
-      email: user.email,
-      role: user.role,
-    });
-
-    logSecurityEvent({ event: 'auth_success', ip, userId: user._id.toString(), details: 'Login successful' });
-
-    const response = NextResponse.json({ 
-      user: { id: user._id.toString(), name: user.name, email: user.email } 
-    });
-
-    // SET SECURE COOKIE
+    const token = await signToken({ userId: user._id.toString(), email: user.email, role: user.role });
+    logSecurityEvent({ event: 'auth_success' });
+    const response = privateJson({ user: { id: user._id.toString(), name: user.name, email: user.email } });
     response.cookies.set('toonplayer_session', token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      path: '/',
-      maxAge: 60 * 60 * 24, // 24 hours
+      httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', path: '/', maxAge: 24 * 60 * 60,
     });
-
     return response;
-
-  } catch (err: any) {
-    if (err instanceof z.ZodError) {
-      return NextResponse.json({ error: 'Invalid input' }, { status: 400 });
-    }
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
-  }
+  } catch (err) { return routeError(err); }
 }

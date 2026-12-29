@@ -17,8 +17,8 @@ export default function Logo({ className = "" }: { className?: string }) {
                 src="/icon.png" 
                 alt="ToonPlayer Icon" 
                 fill
-                sizes="32px"
-                className="object-contain relative z-10 filter drop-shadow-[0_0_8px_rgba(249,115,22,0.35)]" 
+                sizes="64px"
+                className="object-contain z-10 filter drop-shadow-[0_0_8px_rgba(249,115,22,0.35)]"
             />
         </motion.div>
     );

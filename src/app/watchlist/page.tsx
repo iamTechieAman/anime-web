@@ -1,5 +1,7 @@
 "use client";
 
+import { PillGlide } from "@/components/MicroInteractions";
+
 import {
   useState, useEffect, useRef, useCallback, useMemo, Suspense
 } from "react";
@@ -33,7 +35,7 @@ function EmptyState() {
   return (
     <motion.div
       initial={{ opacity: 0, y: 30 }}
-      animate={{ opacity: 1, y: 0 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
       transition={{ duration: 0.6, ease: "easeOut" }}
       className="flex flex-col items-center justify-center py-32 text-center select-none"
     >
@@ -245,10 +247,11 @@ function GridCard({ entry, collections, onRemove, onUpdateCollection, href }: Gr
       </div>
 
       {/* Top controls */}
-      <div className="absolute top-2 left-2 right-2 flex items-center justify-between opacity-0 group-hover:opacity-100 transition-all duration-200 z-20">
+      <div className="tp-card-tools absolute top-2 left-2 right-2 flex items-center justify-between opacity-0 group-hover:opacity-100 transition-all duration-200 z-20">
         {/* Collection picker */}
         <div className="relative">
           <button
+            aria-expanded={showCollections} aria-label="Choose collection"
             onClick={e => { e.preventDefault(); e.stopPropagation(); setShowCollections(!showCollections); }}
             className="bg-black/80 backdrop-blur-md border border-white/10 rounded-lg text-[9px] text-zinc-200 font-bold px-2 py-1 cursor-pointer flex items-center gap-1 hover:bg-black/90 transition-all"
           >
@@ -259,9 +262,10 @@ function GridCard({ entry, collections, onRemove, onUpdateCollection, href }: Gr
           <AnimatePresence>
             {showCollections && (
               <motion.div
-                initial={{ opacity: 0, y: -4 }}
+                data-tp-origin-menu style={{ transformOrigin: "top left" }}
+                initial={{ opacity: 0, y: -4, scale: .96 }}
                 animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -4 }}
+                exit={{ opacity: 0, y: -4, scale: .96 }}
                 className="absolute top-7 left-0 bg-zinc-950/98 border border-white/10 rounded-xl overflow-hidden z-50 min-w-[120px] shadow-2xl backdrop-blur-xl"
                 onClick={e => e.stopPropagation()}
               >
@@ -566,18 +570,19 @@ function WatchlistContent() {
 
             <div className="flex items-center gap-2 flex-wrap">
               {/* Grid / List toggle */}
-              <div className="bg-bg-card border border-border-color p-0.5 rounded-xl flex shrink-0">
+              <div className="tp-pills bg-bg-card border border-border-color p-0.5 rounded-xl flex shrink-0">
+                <PillGlide activeKey={viewMode} />
                 <button
                   onClick={() => { setViewMode("grid"); setIsDragMode(false); }}
                   className={`p-2 rounded-lg transition-all cursor-pointer ${viewMode === "grid" ? "bg-gradient-to-r from-accent to-accent-warm hover:-translate-y-[1px] hover:scale-[1.02] text-white shadow-[0_0_12px_var(--accent-glow)]" : "text-zinc-500 hover:text-white"}`}
-                  title="Grid view"
+                  title="Grid view" aria-pressed={viewMode === "grid"} data-pill-active={viewMode === "grid"}
                 >
                   <LayoutGrid className="w-4 h-4" />
                 </button>
                 <button
                   onClick={() => setViewMode("list")}
                   className={`p-2 rounded-lg transition-all cursor-pointer ${viewMode === "list" ? "bg-gradient-to-r from-accent to-accent-warm hover:-translate-y-[1px] hover:scale-[1.02] text-white shadow-[0_0_12px_var(--accent-glow)]" : "text-zinc-500 hover:text-white"}`}
-                  title="List view"
+                  title="List view" aria-pressed={viewMode === "list"} data-pill-active={viewMode === "list"}
                 >
                   <List className="w-4 h-4" />
                 </button>

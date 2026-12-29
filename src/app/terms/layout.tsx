@@ -1,9 +1,6 @@
-import { Metadata } from "next";
+import { publicMetadata } from "@/lib/seo/site";
 
-export const metadata: Metadata = {
-    title: "Terms of Service & DMCA | ToonPlayer",
-    description: "Terms of service, usage guidelines, and DMCA procedures for ToonPlayer.",
-};
+export const metadata = publicMetadata('/terms');
 
 export default function Layout({ children }: { children: React.ReactNode }) {
     return <>{children}</>;

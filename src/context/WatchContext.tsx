@@ -160,8 +160,8 @@ export function WatchProvider({ children }: { children: React.ReactNode }) {
     const [history, setHistory] = useState<WatchHistoryItem[]>([]);
     const [watchlist, setWatchlist] = useState<WatchlistItem[]>([]);
     const [customCollections, setCustomCollections] = useState<string[]>(DEFAULT_COLLECTIONS);
-    const [isLoaded, setIsLoaded] = useState(false);
-    const [isLoggedIn, setIsLoggedIn] = useState(false);
+    const [loadedProfileKey, setLoadedProfileKey] = useState<string | null>(null);
+    const [backendProfileKey, setBackendProfileKey] = useState<string | null>(null);
     const profileSeqRef = useRef(0);
 
     const isKidsMode = useMemo(() => {
@@ -197,6 +197,7 @@ export function WatchProvider({ children }: { children: React.ReactNode }) {
     useEffect(() => {
         const currentSeq = ++profileSeqRef.current;
         const pKey = getActiveProfileKey();
+        setBackendProfileKey(null);
 
         // 1. Synchronously load and normalize profile-isolated data
         let localHistory: WatchHistoryItem[] = [];
@@ -240,7 +241,7 @@ export function WatchProvider({ children }: { children: React.ReactNode }) {
         setHistory(localHistory);
         setWatchlist(localWatchlist);
         setCustomCollections(localCollections);
-        setIsLoaded(true);
+        setLoadedProfileKey(pKey);
 
         // 2. Asynchronous user authentication and server sync (main profile only)
         const syncBackend = async () => {
@@ -250,9 +251,9 @@ export function WatchProvider({ children }: { children: React.ReactNode }) {
                     const data = await res.json();
                     if (currentSeq !== profileSeqRef.current) return; // Discard stale response
                     if (data?.user) {
-                        setIsLoggedIn(true);
                         // Only merge backend data if this is the primary account profile
-                        if (pKey === `profile-${data.user.id}` || pKey === 'default') {
+                        if (pKey === `profile-${data.user.id}`) {
+                            setBackendProfileKey(pKey);
                             if (Array.isArray(data.user.history) && data.user.history.length > 0) {
                                 const normalizedHistory = data.user.history
                                     .map(normalizeLegacyHistoryItem)
@@ -282,28 +283,28 @@ export function WatchProvider({ children }: { children: React.ReactNode }) {
 
     // ── Persistence ───────────────────────────────────────────────
     useEffect(() => {
-        if (!isLoaded) return;
         const pKey = getActiveProfileKey();
+        if (loadedProfileKey !== pKey) return;
         try {
             localStorage.setItem(`toonplayer_history_${pKey}`, JSON.stringify(history));
         } catch (_) {}
-    }, [history, isLoaded, getActiveProfileKey]);
+    }, [history, loadedProfileKey, getActiveProfileKey]);
 
     useEffect(() => {
-        if (!isLoaded) return;
         const pKey = getActiveProfileKey();
+        if (loadedProfileKey !== pKey) return;
         try {
             localStorage.setItem(`toonplayer_watchlist_${pKey}`, JSON.stringify(watchlist));
         } catch (_) {}
-    }, [watchlist, isLoaded, getActiveProfileKey]);
+    }, [watchlist, loadedProfileKey, getActiveProfileKey]);
 
     useEffect(() => {
-        if (!isLoaded) return;
         const pKey = getActiveProfileKey();
+        if (loadedProfileKey !== pKey) return;
         try {
             localStorage.setItem(`toonplayer_collections_${pKey}`, JSON.stringify(customCollections));
         } catch (_) {}
-    }, [customCollections, isLoaded, getActiveProfileKey]);
+    }, [customCollections, loadedProfileKey, getActiveProfileKey]);
 
     // ── Collections ───────────────────────────────────────────────
     const addCollection = useCallback((name: string): boolean => {
@@ -334,6 +335,7 @@ export function WatchProvider({ children }: { children: React.ReactNode }) {
         };
 
         const pKey = getActiveProfileKey();
+        if (loadedProfileKey !== pKey) return;
         setHistory(prev => {
             const filtered = prev.filter(i => i.id !== sanitizedItem.id && (!sanitizedItem.showId || i.showId !== sanitizedItem.showId));
             const nextHistory = [sanitizedItem, ...filtered].slice(0, 200);
@@ -345,17 +347,18 @@ export function WatchProvider({ children }: { children: React.ReactNode }) {
 
         useUserStore.getState().addToHistory(pKey, sanitizedItem);
 
-        if (isLoggedIn && (pKey.startsWith('profile-') || pKey === 'default')) {
+        if (backendProfileKey === pKey) {
             fetch('/api/user/history', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(sanitizedItem)
             }).catch(() => {});
         }
-    }, [isLoggedIn, getActiveProfileKey]);
+    }, [backendProfileKey, loadedProfileKey, getActiveProfileKey]);
 
     const removeFromHistory = useCallback(async (id: string) => {
         const pKey = getActiveProfileKey();
+        if (loadedProfileKey !== pKey) return;
         setHistory(prev => {
             const next = prev.filter(i => i.id !== id && i.showId !== id);
             try {
@@ -363,13 +366,14 @@ export function WatchProvider({ children }: { children: React.ReactNode }) {
             } catch (_) {}
             return next;
         });
-        if (isLoggedIn && (pKey.startsWith('profile-') || pKey === 'default')) {
-            fetch(`/api/user/history?id=${id}`, { method: 'DELETE' }).catch(() => {});
+        if (backendProfileKey === pKey) {
+            fetch(`/api/user/history?id=${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => {});
         }
-    }, [isLoggedIn, getActiveProfileKey]);
+    }, [backendProfileKey, loadedProfileKey, getActiveProfileKey]);
 
     const bulkRemoveFromHistory = useCallback((ids: string[]) => {
         const pKey = getActiveProfileKey();
+        if (loadedProfileKey !== pKey) return;
         setHistory(prev => {
             const next = prev.filter(i => !ids.includes(i.id) && !ids.includes(i.showId));
             try {
@@ -377,31 +381,33 @@ export function WatchProvider({ children }: { children: React.ReactNode }) {
             } catch (_) {}
             return next;
         });
-        if (isLoggedIn && (pKey.startsWith('profile-') || pKey === 'default')) {
+        if (backendProfileKey === pKey) {
             ids.forEach(id =>
-                fetch(`/api/user/history?id=${id}`, { method: 'DELETE' }).catch(() => {})
+                fetch(`/api/user/history?id=${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => {})
             );
         }
-    }, [isLoggedIn, getActiveProfileKey]);
+    }, [backendProfileKey, loadedProfileKey, getActiveProfileKey]);
 
     const getHistoryItem = useCallback((id: string) => history.find(i => i.id === id || i.showId === id), [history]);
 
     const clearHistory = useCallback(async () => {
         const pKey = getActiveProfileKey();
+        if (loadedProfileKey !== pKey) return;
         setHistory([]);
         try {
             localStorage.setItem(`toonplayer_history_${pKey}`, JSON.stringify([]));
         } catch (_) {}
-        if (isLoggedIn && (pKey.startsWith('profile-') || pKey === 'default')) {
+        if (backendProfileKey === pKey) {
             fetch(`/api/user/history?id=all`, { method: 'DELETE' }).catch(() => {});
         }
-    }, [isLoggedIn, getActiveProfileKey]);
+    }, [backendProfileKey, loadedProfileKey, getActiveProfileKey]);
 
     // ── Watchlist ─────────────────────────────────────────────────
     const isInWatchlist = useCallback((id: string) => watchlist.some(i => i.id === id), [watchlist]);
 
     const addToWatchlist = useCallback(async (item: Omit<WatchlistItem, 'addedAt' | 'collection' | 'tags' | 'order'>) => {
         const pKey = getActiveProfileKey();
+        if (loadedProfileKey !== pKey) return;
         if (watchlist.some(i => i.id === item.id)) return;
         const fullItem: WatchlistItem = {
             ...item,
@@ -420,17 +426,18 @@ export function WatchProvider({ children }: { children: React.ReactNode }) {
 
         useUserStore.getState().addToWatchlist(pKey, fullItem);
 
-        if (isLoggedIn && (pKey.startsWith('profile-') || pKey === 'default')) {
+        if (backendProfileKey === pKey) {
             fetch('/api/user/favorites', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(fullItem)
             }).catch(() => {});
         }
-    }, [watchlist, isLoggedIn, getActiveProfileKey]);
+    }, [watchlist, backendProfileKey, loadedProfileKey, getActiveProfileKey]);
 
     const removeFromWatchlist = useCallback(async (id: string) => {
         const pKey = getActiveProfileKey();
+        if (loadedProfileKey !== pKey) return;
         setWatchlist(prev => {
             const nextWl = prev.filter(i => i.id !== id);
             try {
@@ -440,13 +447,14 @@ export function WatchProvider({ children }: { children: React.ReactNode }) {
         });
         useUserStore.getState().removeFromWatchlist(pKey, id);
 
-        if (isLoggedIn && (pKey.startsWith('profile-') || pKey === 'default')) {
-            fetch(`/api/user/favorites?id=${id}`, { method: 'DELETE' }).catch(() => {});
+        if (backendProfileKey === pKey) {
+            fetch(`/api/user/favorites?id=${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => {});
         }
-    }, [isLoggedIn, getActiveProfileKey]);
+    }, [backendProfileKey, loadedProfileKey, getActiveProfileKey]);
 
     const updateWatchlistItem = useCallback((id: string, patch: Partial<Pick<WatchlistItem, 'collection' | 'tags'>>) => {
         const pKey = getActiveProfileKey();
+        if (loadedProfileKey !== pKey) return;
         setWatchlist(prev => {
             const nextWl = prev.map(item => item.id === id ? { ...item, ...patch } : item);
             try {
@@ -454,22 +462,23 @@ export function WatchProvider({ children }: { children: React.ReactNode }) {
             } catch (_) {}
             return nextWl;
         });
-    }, [getActiveProfileKey]);
+    }, [loadedProfileKey, getActiveProfileKey]);
 
     const reorderWatchlist = useCallback((newOrder: WatchlistItem[]) => {
         const pKey = getActiveProfileKey();
+        if (loadedProfileKey !== pKey) return;
         const nextWl = newOrder.map((item, idx) => ({ ...item, order: idx }));
         setWatchlist(nextWl);
         try {
             localStorage.setItem(`toonplayer_watchlist_${pKey}`, JSON.stringify(nextWl));
         } catch (_) {}
-    }, [getActiveProfileKey]);
+    }, [loadedProfileKey, getActiveProfileKey]);
 
     return (
         <WatchContext.Provider value={{
-            history: filteredHistory,
-            watchlist: filteredWatchlist,
-            customCollections,
+            history: loadedProfileKey === getActiveProfileKey() ? filteredHistory : [],
+            watchlist: loadedProfileKey === getActiveProfileKey() ? filteredWatchlist : [],
+            customCollections: loadedProfileKey === getActiveProfileKey() ? customCollections : DEFAULT_COLLECTIONS,
             addCollection,
             removeCollection,
             addToHistory,

@@ -65,7 +65,7 @@ const AnimeCard = memo(function AnimeCard({ show, isBanner = false }: { show: Sh
     const [imgError, setImgError] = useState(false);
     const [isLoaded, setIsLoaded] = useState(false);
 
-    const showId = show._id || show.id;
+    const showId = String(show._id || show.id || "");
     const isTmdbContent = showId?.startsWith('tmdb:');
     const getHref = () => {
         if (!showId) return '/';
@@ -100,7 +100,7 @@ const AnimeCard = memo(function AnimeCard({ show, isBanner = false }: { show: Sh
                                 alt={title}
                                 fill
                                 sizes="(max-width: 640px) 50vw, (max-width: 1024px) 25vw, 15vw"
-                                className={`object-cover transition-all duration-500 ease-out group-hover:scale-105 will-change-transform ${isLoaded ? 'opacity-100' : 'opacity-0'}`} 
+                                className={`object-cover transition-all duration-500 ease-out group-hover:scale-105 ${isLoaded ? 'opacity-100' : 'opacity-0'}`}
                                 placeholder="blur"
                                 blurDataURL="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzIiBoZWlnaHQ9IjQiPjxyZWN0IHdpZHRoPSIzIiBoZWlnaHQ9IjQiIGZpbGw9IiMxYTFhMWEiLz48L3N2Zz4="
                                 loading="lazy"
@@ -133,7 +133,7 @@ const AnimeCard = memo(function AnimeCard({ show, isBanner = false }: { show: Sh
                         </div>
                         <h4 className="text-xs font-black text-white line-clamp-1 leading-tight tracking-tight">{title}</h4>
                         <div className="flex items-center gap-2 mt-1 text-[10px] text-zinc-300 font-bold">
-                            <span className="text-emerald-400 font-black">HD</span>
+                            <span className="text-zinc-300 font-black">INFO</span>
                             {year && <span>• {year}</span>}
                         </div>
                     </div>
@@ -159,7 +159,7 @@ const AnimeCard = memo(function AnimeCard({ show, isBanner = false }: { show: Sh
 
 export const AnimeCardHorizontal = memo(function AnimeCardHorizontal({ show, rank }: { show: Show; rank?: number }) {
     const [imgError, setImgError] = useState(false);
-    const showId = show._id || show.id;
+    const showId = String(show._id || show.id || "");
     const isTmdbContent = showId?.startsWith('tmdb:');
     const getHref = () => {
         if (!showId) return '/';
@@ -199,7 +199,7 @@ export const AnimeCardHorizontal = memo(function AnimeCardHorizontal({ show, ran
                             alt={title}
                             fill
                             sizes="56px"
-                            className="object-cover transition-transform duration-[250ms] group-hover:scale-110 will-change-transform" 
+                            className="object-cover transition-transform duration-[250ms] group-hover:scale-110"
                             loading="lazy"
                             onError={() => setImgError(true)}
                         />

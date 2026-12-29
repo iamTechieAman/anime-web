@@ -2,7 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const https = require('https');
 
-const TMDB_KEY = "a46c50a0ccb1bafe2b15665df7fad7e1";
+const TMDB_KEY = process.env.TMDB_API_KEY?.trim();
 const DATA_DIR = path.join(__dirname, '..', 'public', 'data');
 
 if (!fs.existsSync(DATA_DIR)) {
@@ -15,19 +15,26 @@ function fetchJson(url) {
             headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' },
             signal: AbortSignal.timeout(10000),
         }, (res) => {
-            let data = '';
-            res.on('data', chunk => data += chunk);
+            let data = '', bytes = 0;
+            res.on('data', chunk => {
+                bytes += chunk.length;
+                if (bytes > 2 * 1024 * 1024) { res.destroy(new Error('Response too large')); return; }
+                data += chunk;
+            });
+            res.on('error', reject);
             res.on('end', () => {
                 try {
                     if (res.statusCode >= 400) {
-                        reject(new Error(`HTTP Error ${res.statusCode}: ${data}`));
+                        reject(new Error(`HTTP Error ${res.statusCode}`));
                         return;
                     }
                     if (!data.trim()) {
                         reject(new Error('Empty response'));
                         return;
                     }
-                    resolve(JSON.parse(data));
+                    const parsed = JSON.parse(data);
+                    if (!parsed || !Array.isArray(parsed.results)) throw new Error('Invalid metadata response');
+                    resolve(parsed);
                 } catch (e) {
                     reject(e);
                 }
@@ -67,20 +74,27 @@ const CATEGORIES = [
 ];
 
 async function generateStaticData() {
-    console.log('Generating expanded static data fallbacks for TMDB...');
-    
-    await Promise.all(CATEGORIES.map(async (cat) => {
+    if (process.env.REFRESH_STATIC_METADATA !== 'true' || !TMDB_KEY) {
+        console.log('Using the existing catalogue snapshot; live refresh is opt-in with REFRESH_STATIC_METADATA=true and a server TMDB_API_KEY.');
+        return;
+    }
+    console.log('Refreshing public TMDB metadata with bounded concurrency.');
+    for (let i = 0; i < CATEGORIES.length; i += 4) {
+    await Promise.all(CATEGORIES.slice(i, i + 4).map(async (cat) => {
         try {
             console.log(`Fetching ${cat.name}...`);
             const data = await fetchJson(cat.url);
-            fs.writeFileSync(path.join(DATA_DIR, cat.name), JSON.stringify(data, null, 2));
+            const target = path.join(DATA_DIR, cat.name);
+            const pending = target + '.tmp';
+            fs.writeFileSync(pending, JSON.stringify(data, null, 2));
+            fs.renameSync(pending, target);
             console.log(`Successfully saved ${cat.name}`);
         } catch (error) {
             console.error(`Failed to fetch ${cat.name}:`, error.message);
         }
     }));
-    
-    console.log('Static data fallbacks generation complete.');
+    }
+    console.log('Metadata refresh complete. Failed categories retain their previous snapshot.');
 }
 
 generateStaticData();

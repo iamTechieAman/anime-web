@@ -115,14 +115,13 @@ export default function MovieHeroCarousel({ items }: { items: HeroItem[] }) {
                             <div className="flex items-center justify-center gap-4 flex-wrap mt-1">
                                 {matchPercent > 0 && (
                                     <span className={`text-base font-bold ${matchPercent >= 70 ? "text-green-400" : "text-yellow-400"}`}>
-                                        {matchPercent}% Match
+                                        {matchPercent}% rating
                                     </span>
                                 )}
                                 {year && <span className="text-[var(--text-muted)] text-base font-medium">{year}</span>}
                                 <span className="flex items-center gap-1.5 text-yellow-400 text-base font-bold">
                                     <Star className="w-4 h-4 fill-yellow-400" /> {item.vote_average?.toFixed(1)}
                                 </span>
-                                <span className="px-2.5 py-0.5 bg-white/20 text-white text-xs font-bold rounded shadow-sm backdrop-blur-sm tracking-widest border border-white/20">HD</span>
                             </div>
 
                             {/* Description */}
@@ -137,8 +136,8 @@ export default function MovieHeroCarousel({ items }: { items: HeroItem[] }) {
                                     scroll={false}
                                     className="flex items-center justify-center gap-2 px-8 py-3.5 bg-white text-black font-extrabold text-base rounded-xl hover:bg-zinc-200 transition-all hover:scale-105 active:scale-95 shadow-[0_0_25px_rgba(255,255,255,0.3)]"
                                 >
-                                    <Play className="w-6 h-6 fill-black" />
-                                    Play Now
+                                    <Info className="w-6 h-6" />
+                                    View Details
                                 </Link>
                                 <Link
                                     href={`/watch/${type}/${item.id}`}

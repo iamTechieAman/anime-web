@@ -1,5 +1,7 @@
 "use client";
 
+import { HoldConfirmButton, PillGlide } from "@/components/MicroInteractions";
+
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import {
   Clock, Trash2, Play, Search, X, Download, CheckSquare,
@@ -414,16 +416,16 @@ export default function HistoryPage() {
           <p className="text-sm font-bold text-white">Clear entire watch history?</p>
           <p className="text-xs text-zinc-400">All progress and history records will be removed permanently.</p>
           <div className="flex items-center gap-2 mt-1">
-            <button
-              onClick={() => {
+            <HoldConfirmButton
+              onConfirm={() => {
                 clearHistory();
                 toast.dismiss(t.id);
                 toast.success("Watch history cleared");
               }}
               className="flex-1 py-1.5 bg-red-600 hover:bg-red-500 text-white text-xs font-black rounded-lg transition-all cursor-pointer"
             >
-              Clear All
-            </button>
+              Hold to Clear
+            </HoldConfirmButton>
             <button
               onClick={() => {
                 toast.dismiss(t.id);
@@ -436,7 +438,7 @@ export default function HistoryPage() {
           </div>
         </div>
       ),
-      { duration: 10000, style: { background: "#18181B", border: "1px solid rgba(255,255,255,0.1)" } }
+      { duration: 20000, style: { background: "#18181B", border: "1px solid rgba(255,255,255,0.1)" } }
     );
   }, [clearHistory]);
 
@@ -450,8 +452,8 @@ export default function HistoryPage() {
           </p>
           <p className="text-xs text-zinc-400">Selected watch history records will be permanently removed.</p>
           <div className="flex items-center gap-2 mt-1">
-            <button
-              onClick={() => {
+            <HoldConfirmButton
+              onConfirm={() => {
                 bulkRemoveFromHistory(selectedIds);
                 toast.dismiss(t.id);
                 toast.success(`Removed ${selectedIds.length} item${selectedIds.length > 1 ? "s" : ""}`);
@@ -460,8 +462,8 @@ export default function HistoryPage() {
               }}
               className="flex-1 py-1.5 bg-red-600 hover:bg-red-500 text-white text-xs font-black rounded-lg transition-all cursor-pointer"
             >
-              Confirm Delete
-            </button>
+              Hold to Delete
+            </HoldConfirmButton>
             <button
               onClick={() => {
                 toast.dismiss(t.id);
@@ -474,7 +476,7 @@ export default function HistoryPage() {
           </div>
         </div>
       ),
-      { duration: 10000, style: { background: "#18181B", border: "1px solid rgba(255,255,255,0.1)" } }
+      { duration: 20000, style: { background: "#18181B", border: "1px solid rgba(255,255,255,0.1)" } }
     );
   }, [selectedIds, bulkRemoveFromHistory]);
 
@@ -638,10 +640,12 @@ export default function HistoryPage() {
                 <div className="w-px h-5 bg-white/8 mx-1 shrink-0" />
 
                 {/* Group mode */}
-                <div className="flex items-center gap-0.5 bg-bg-card border border-border-color rounded-xl p-0.5 shrink-0">
+                <div className="tp-pills flex items-center gap-0.5 bg-bg-card border border-border-color rounded-xl p-0.5 shrink-0">
+                  <PillGlide activeKey={groupMode} />
                   {(["day", "week", "month"] as GroupMode[]).map(g => (
                     <button
                       key={g}
+                      aria-pressed={groupMode === g} data-pill-active={groupMode === g}
                       onClick={() => setGroupMode(g)}
                       className={`px-2.5 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-wider transition-all cursor-pointer ${
                         groupMode === g

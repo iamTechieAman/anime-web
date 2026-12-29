@@ -1,2 +1,3 @@
-import { GET as streamGET } from "../stream/route";
-export const GET = streamGET;
+import { disabledEndpoint } from '@/lib/disabled-endpoint';
+export const GET = disabledEndpoint;
+export const POST = disabledEndpoint;

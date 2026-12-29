@@ -1,221 +1,42 @@
-import { NextResponse } from "next/server";
-import axios from "axios";
-import fs from "fs/promises";
-import path from "path";
+import {queryText,bad,errorResponse,noCache,tmdb,tmdbRows,anilist,anilistPage,AL_LIST,cachedMetadata,offlineSearch,GENRES,staticRows} from '@/lib/catalog/metadata';
 
-// This endpoint accepts a natural language prompt and returns recommended content.
-// It is designed to use OpenAI if an API key is present, but gracefully falls back
-// to a robust local NLP keyword extractor that uses TMDB to find relevant results.
-// If TMDB is unavailable or times out (common on restricted ISP networks), it falls
-// back to local pre-rendered catalog items in public/data/.
-
-const TMDB_SEARCH_URL = "https://api.themoviedb.org/3/search/multi";
-const TMDB_DISCOVER_MOVIE = "https://api.themoviedb.org/3/discover/movie";
-const TMDB_DISCOVER_TV = "https://api.themoviedb.org/3/discover/tv";
-const TMDB_API_KEY = process.env.TMDB_API_KEY || "a46c50a0ccb1bafe2b15665df7fad7e1";
-
-// Extract keywords to mock NLP
-function extractKeywords(prompt: string): string[] {
-    const stopwords = [
-        "i", "want", "to", "watch", "a", "some", "the", "with", "and", "or", "but", 
-        "in", "on", "at", "good", "best", "like", "similar", "movie", "movies", 
-        "show", "shows", "anime", "series", "recommend", "me", "find", "give"
-    ];
-    return prompt
-        .toLowerCase()
-        .replace(/[^\w\s]/g, " ")
-        .split(/\s+/)
-        .filter(word => word.length > 2 && !stopwords.includes(word));
-}
-
-// Map keywords to TMDB Genres (Mock AI Classification)
-const GENRE_MAP: Record<string, string> = {
-    "action": "28", "adventure": "12", "animation": "16", "anime": "16", "comedy": "35", "funny": "35",
-    "crime": "80", "documentary": "99", "drama": "18", "sad": "18", "emotional": "18",
-    "family": "10751", "fantasy": "14", "magic": "14", "history": "36", "historical": "36",
-    "horror": "27", "scary": "27", "music": "10402", "mystery": "9648", "romance": "10749",
-    "romantic": "10749", "love": "10749", "sci-fi": "878", "scifi": "878", "cyberpunk": "878",
-    "space": "878", "thriller": "53", "war": "10752", "western": "37"
-};
-
-// Fallback search over local public/data JSON files
-async function searchLocalFallback(prompt: string, keywords: string[]): Promise<any[]> {
-    try {
-        const dataDir = path.join(process.cwd(), "public", "data");
-        const lowerPrompt = prompt.toLowerCase();
-
-        let primaryFile = "popular_movies.json";
-        if (lowerPrompt.includes("anime") || lowerPrompt.includes("ghibli") || lowerPrompt.includes("animation")) {
-            primaryFile = "genre_animation.json";
-        } else if (lowerPrompt.includes("cyberpunk") || lowerPrompt.includes("sci-fi") || lowerPrompt.includes("scifi") || lowerPrompt.includes("space")) {
-            primaryFile = "genre_scifi.json";
-        } else if (lowerPrompt.includes("action") || lowerPrompt.includes("hyped") || lowerPrompt.includes("fight")) {
-            primaryFile = "genre_action.json";
-        } else if (lowerPrompt.includes("romance") || lowerPrompt.includes("love") || lowerPrompt.includes("sad") || lowerPrompt.includes("melancholic") || lowerPrompt.includes("drama")) {
-            primaryFile = "genre_romance.json";
-        } else if (lowerPrompt.includes("horror") || lowerPrompt.includes("scary") || lowerPrompt.includes("terrified") || lowerPrompt.includes("fear")) {
-            primaryFile = "genre_horror.json";
-        } else if (lowerPrompt.includes("comedy") || lowerPrompt.includes("chill") || lowerPrompt.includes("funny")) {
-            primaryFile = "genre_comedy.json";
-        } else if (lowerPrompt.includes("tv") || lowerPrompt.includes("series") || lowerPrompt.includes("kdrama")) {
-            primaryFile = "tv_popular.json";
-        }
-
-        const primaryPath = path.join(dataDir, primaryFile);
-        const primaryContent = await fs.readFile(primaryPath, "utf-8");
-        const primaryData = JSON.parse(primaryContent);
-        let items: any[] = primaryData.results || [];
-
-        // If we have specific keywords, filter or rank by matches
-        if (keywords.length > 0) {
-            const matches = items.filter(item => {
-                const text = `${item.title || item.name || ""} ${item.overview || ""}`.toLowerCase();
-                return keywords.some(kw => text.includes(kw));
-            });
-
-            if (matches.length > 0) {
-                return matches.slice(0, 10).map(item => ({
-                    ...item,
-                    media_type: item.media_type || (primaryFile.includes("tv") ? "tv" : "movie")
-                }));
-            }
-        }
-
-        return items.slice(0, 10).map(item => ({
-            ...item,
-            media_type: item.media_type || (primaryFile.includes("tv") ? "tv" : "movie")
-        }));
-    } catch (e: any) {
-        console.error("[Discover API] Local fallback error:", e.message);
-        return [];
-    }
-}
-
-export async function GET(request: Request) {
-    const { searchParams } = new URL(request.url);
-    const prompt = searchParams.get("prompt") || searchParams.get("q") || searchParams.get("query") || searchParams.get("mood") || "";
-
-    if (!prompt || prompt.trim().length < 2) {
-        return NextResponse.json({ results: [], error: "Prompt too short" }, { status: 400 });
-    }
-
-    const keywords = extractKeywords(prompt);
-
-    try {
-        const openaiKey = process.env.OPENAI_API_KEY;
-
-        // ---------------------------------------------------------
-        // 1. OPENAI INTEGRATION (If API Key is present)
-        // ---------------------------------------------------------
-        if (openaiKey) {
-            console.log("[AI Discover] Using OpenAI for:", prompt);
-            const aiResponse = await axios.post("https://api.openai.com/v1/chat/completions", {
-                model: "gpt-3.5-turbo",
-                messages: [
-                    { 
-                        role: "system", 
-                        content: "You are a movie/anime recommendation engine. Given a user's prompt, suggest 10 titles. Return ONLY a JSON array of objects with format: [{\"title\": \"Movie Name\", \"type\": \"movie\" | \"tv\" | \"anime\", \"year\": \"2023\"}]. Do not wrap in markdown."
-                    },
-                    { role: "user", content: prompt }
-                ]
-            }, {
-                headers: { Authorization: `Bearer ${openaiKey}` },
-                timeout: 3000
-            });
-
-            const recommendations = JSON.parse(aiResponse.data.choices[0].message.content);
-            
-            const mappedResults = await Promise.all(recommendations.map(async (rec: any) => {
-                const searchRes = await axios.get(TMDB_SEARCH_URL, {
-                    params: { api_key: TMDB_API_KEY, query: rec.title, language: "en-US", page: 1 },
-                    timeout: 2500
+// A bounded keyword-based recommendation search. It does not search playback
+// providers, or claim that arbitrary genres imply an available licensed stream.
+const aliases:Record<string,string>={funny:'comedy',scary:'horror',romantic:'romance',magic:'fantasy',space:'science fiction','sci-fi':'science fiction',scifi:'science fiction'};
+const stop=new Set(['i','want','to','watch','a','some','the','with','and','or','but','in','on','at','good','best','like','similar','movie','movies','show','shows','anime','series','recommend','me','find','give','tv','please']);
+export async function GET(request:Request){
+    try{
+        const p=new URL(request.url).searchParams;
+        const prompt=queryText(p.get('prompt')||p.get('q')||p.get('query')||p.get('mood'),200);
+        if(prompt.length<2)bad('Prompt too short');
+        const lower=prompt.toLowerCase(),words:string[]=lower.match(/[\p{L}\p{N}-]+/gu)||[];
+        const mode=words.includes('anime')?'anime':words.some(w=>['tv','series','show','shows'].includes(w))?'tv':'movie';
+        const genre=words.map(w=>aliases[w]||w).find(w=>GENRES[w]!==undefined);
+        const search=words.filter(w=>!stop.has(w)&&!GENRES[aliases[w]||w]).join(' ');
+        const data=await (async()=>{
+            try {
+                const result=await cachedMetadata('discovery:'+lower,async()=>{
+                    if(mode==='anime'){
+                        const alGenre=genre==='science fiction'?'Sci-Fi':genre?genre[0].toUpperCase()+genre.slice(1):undefined;
+                        const page=anilistPage(await anilist(AL_LIST,{page:1,search:search||undefined,genre:alGenre,sort:[search?'SEARCH_MATCH':'POPULARITY_DESC']}));
+                        return page.items.map(i=>({id:i.id,title:i.title,name:i.title,poster_path:i.image,media_type:'anime',provider:'anilist',canonicalId:i.canonicalId}));
+                    }
+                    const tvGenre:Record<string,number>={action:10759,adventure:10759,fantasy:10765,'science fiction':10765,war:10768};
+                    const genreId=genre?(mode==='tv'?tvGenre[genre]||GENRES[genre]:GENRES[genre]):undefined;
+                    const rows=tmdbRows((await tmdb(search?'/search/'+mode:genreId?'/discover/'+mode:'/'+mode+'/popular',{
+                        page:1,include_adult:'false',...(search?{query:search}:genreId?{with_genres:genreId,sort_by:'popularity.desc'}:{})
+                    })).results,mode);
+                    return genreId&&search?rows.filter(r=>Array.isArray(r.genre_ids)&&r.genre_ids.includes(genreId)):rows;
                 });
-                const item = searchRes.data.results?.[0];
-                if (!item) return null;
-                
-                return {
-                    ...item,
-                    media_type: item.media_type || (rec.type === "tv" || rec.type === "anime" ? "tv" : "movie")
-                };
-            }));
-
-            const filtered = mappedResults.filter(Boolean);
-            if (filtered.length > 0) {
-                return NextResponse.json({ results: filtered });
+                return {results:result.value.slice(0,10),metadataStatus:result.stale?'stale':'live'};
+            }catch(error){
+                if(mode==='anime')throw error;
+                const fileByGenre:Record<string,string>={action:'genre_action',comedy:'genre_comedy',romance:'genre_romance',horror:'genre_horror',animation:'genre_animation','science fiction':'genre_scifi'};
+                const rows=search?(await offlineSearch(search)).filter(r=>r.media_type===mode&&(!genre||Array.isArray(r.genre_ids)&&r.genre_ids.includes(GENRES[genre]))):mode==='movie'&&genre&&fileByGenre[genre]?await staticRows(fileByGenre[genre],'movie') : [];
+                if(!rows.length)throw error;
+                return {results:rows.slice(0,10),metadataStatus:'snapshot'};
             }
-        }
-
-        // ---------------------------------------------------------
-        // 2. TMDB Keyword / Discover Mapping
-        // ---------------------------------------------------------
-        console.log("[AI Discover] Querying TMDB for:", prompt);
-        const isAnime = prompt.toLowerCase().includes("anime");
-        const isTv = prompt.toLowerCase().includes("tv") || prompt.toLowerCase().includes("show") || prompt.toLowerCase().includes("series");
-        
-        const genreIds: string[] = [];
-        const searchTerms: string[] = [];
-
-        keywords.forEach(kw => {
-            if (GENRE_MAP[kw]) {
-                genreIds.push(GENRE_MAP[kw]);
-            } else {
-                searchTerms.push(kw);
-            }
-        });
-
-        // If we found genres but no specific search terms, use TMDB Discover
-        if (genreIds.length > 0 && searchTerms.length === 0) {
-            const discoverUrl = isTv ? TMDB_DISCOVER_TV : TMDB_DISCOVER_MOVIE;
-            if (isAnime && !genreIds.includes("16")) genreIds.push("16");
-
-            const res = await axios.get(discoverUrl, {
-                params: {
-                    api_key: TMDB_API_KEY,
-                    with_genres: genreIds.join(","),
-                    with_original_language: isAnime ? "ja" : undefined,
-                    sort_by: "popularity.desc",
-                    page: 1
-                },
-                timeout: 3000
-            });
-
-            const results = (res.data.results || []).slice(0, 10).map((item: any) => ({
-                ...item,
-                media_type: isAnime ? "anime" : (isTv ? "tv" : "movie")
-            }));
-            if (results.length > 0) {
-                return NextResponse.json({ results });
-            }
-        }
-
-        // If we have search terms, fall back to a unified search using the search terms
-        const searchTerm = searchTerms.join(" ") || prompt;
-        const searchRes = await axios.get(TMDB_SEARCH_URL, {
-            params: {
-                api_key: TMDB_API_KEY,
-                query: searchTerm,
-                language: "en-US",
-                page: 1
-            },
-            timeout: 3000
-        });
-
-        const results = (searchRes.data.results || []).slice(0, 10).filter((i: any) => i.media_type !== "person").map((item: any) => ({
-            ...item,
-            media_type: item.media_type || (isTv ? "tv" : "movie")
-        }));
-
-        if (results.length > 0) {
-            return NextResponse.json({ results });
-        }
-
-        // If TMDB returns empty, fall back to local indexed catalog
-        const fallbackResults = await searchLocalFallback(prompt, keywords);
-        return NextResponse.json({ results: fallbackResults });
-
-    } catch (error: any) {
-        console.warn("[Discover API] External provider failed, falling back to local dataset:", error.message);
-        const fallbackResults = await searchLocalFallback(prompt, keywords);
-        return NextResponse.json({ results: fallbackResults });
-    }
+        })();
+        return Response.json({...data,method:'keyword'},{headers:noCache});
+    }catch(error){return errorResponse(error,{results:[]});}
 }

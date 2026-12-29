@@ -1,13 +1,6 @@
-import { Metadata } from "next";
+import { privateMetadata } from "@/lib/seo/site";
 
-export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
-    const resolved = await params;
-    const genre = resolved.id.charAt(0).toUpperCase() + resolved.id.slice(1);
-    return {
-        title: `${genre} | ToonPlayer`,
-        description: `Watch ${genre} content on ToonPlayer.`,
-    };
-}
+export const metadata = privateMetadata('Genre list', 'Title listings.');
 
 export default function Layout({ children }: { children: React.ReactNode }) {
     return <>{children}</>;

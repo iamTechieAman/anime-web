@@ -1,5 +1,8 @@
 "use client";
 
+import AppearanceSync from "@/components/AppearanceSync";
+import { PointerMicroInteractions } from "@/components/MicroInteractions";
+
 import { Suspense, useEffect, useState, useRef } from "react";
 import DesktopSidebar from "@/components/DesktopSidebar";
 import Header from "@/components/Header";
@@ -9,14 +12,14 @@ import ErrorBoundary from "@/components/ErrorBoundary";
 import { usePathname } from "next/navigation";
 import { useMobileUI } from "@/context/MobileUIContext";
 import Footer from "@/components/Footer";
-import { AnimatePresence } from "framer-motion";
+import { AnimatePresence, MotionConfig } from "framer-motion";
 import RandomizerFloatingTrigger from "@/components/RandomizerFloatingTrigger";
 import dynamic from "next/dynamic";
 import ProfileGate from "@/components/ProfileGate";
-import { useUserStore, Profile, getAvatarUrl, isDefaultAvatar } from "@/store/userStore";
+import { useUserStore, Profile, getAvatarUrl, isDefaultAvatar, defaultProfiles } from "@/store/userStore";
 import OpeningAnimation from "@/components/OpeningAnimation";
-import { useUser } from "@clerk/nextjs";
-import { updateClerkMetadata } from "@/lib/clerk";
+import { useUser } from "@/context/OptionalAuth";
+
 
 
 const RandomizerModal = dynamic(() => import("@/components/RandomizerModal"), { ssr: false });
@@ -26,108 +29,43 @@ const ProfileEditModal = dynamic(() => import("@/components/ProfileEditModal"), 
 const SettingsModal = dynamic(() => import("@/components/SettingsModal"), { ssr: false });
 
 export default function LayoutContent({ children }: { children: React.ReactNode }) {
-  const { activeProfileId, setActiveProfile, profiles, syncProfile } = useUserStore();
+  const { activeProfileId, setActiveProfile, profileOwner } = useUserStore();
   const [mounted, setMounted] = useState(false);
   const [hasHydrated, setHasHydrated] = useState(false);
   const { user, isLoaded } = useUser();
-  const [synced, setSynced] = useState(false);
-  const lastSyncedProfilesRef = useRef<string>("");
-
-  // Reset synced state on user changes (logout/login switch)
+  // Keep local secondary profiles partitioned by verified Clerk subject. Legacy
+  // unscoped profiles are never uploaded or assigned to a newly signed-in account.
+  const scopedRef = useRef<string | null>(null);
   useEffect(() => {
-    if (isLoaded && !user && synced) {
-      setSynced(false);
-      lastSyncedProfilesRef.current = "";
+    if (!isLoaded || !hasHydrated) return;
+    const subject = user?.id || 'guest';
+    if (scopedRef.current === subject && profileOwner === subject) return;
+    const previous = useUserStore.getState();
+    if (previous.profileOwner && previous.profileOwner !== subject) {
+      try { localStorage.setItem('toonplayer_scoped_profiles_' + previous.profileOwner, JSON.stringify(previous.profiles)); } catch {}
     }
-  }, [isLoaded, user, synced]);
-
-  // Sync external profiles (Clerk) on login/load
-  useEffect(() => {
-    if (isLoaded && user && !synced) {
-      const clerkProfiles = user.unsafeMetadata?.profiles as Profile[] | undefined;
-      const localProfiles = useUserStore.getState().profiles;
-      
-      let mergedProfiles = [...localProfiles];
-      if (clerkProfiles && Array.isArray(clerkProfiles)) {
-        clerkProfiles.forEach(cp => {
-          const existsIdx = mergedProfiles.findIndex(lp => lp.id === cp.id);
-          if (existsIdx >= 0) {
-            mergedProfiles[existsIdx] = { ...mergedProfiles[existsIdx], ...cp };
-          } else {
-            mergedProfiles.push(cp);
-          }
-        });
-      }
-      
-      const clerkProfileId = `profile-${user.id}`;
-      const hasClerkMain = mergedProfiles.some(p => p.id === clerkProfileId);
-      if (!hasClerkMain) {
-        const clerkName = user.firstName || user.username || "My Profile";
-        const clerkAvatar = (user.imageUrl && !isDefaultAvatar(user.imageUrl)) 
-          ? user.imageUrl 
-          : getAvatarUrl(clerkName, 'red');
-        mergedProfiles.unshift({
-          id: clerkProfileId,
-          name: clerkName,
-          avatar: clerkAvatar,
-          type: 'adult',
-          isKids: false,
-          theme: 'red'
-        });
-      }
-
-      // Sync into local Zustand store
-      mergedProfiles.forEach(p => {
-        syncProfile(p);
-      });
-
-      // Save merged profiles to Clerk metadata if different
-      const clerkProfilesStr = JSON.stringify(clerkProfiles || []);
-      const mergedProfilesStr = JSON.stringify(mergedProfiles);
-      lastSyncedProfilesRef.current = mergedProfilesStr;
-
-      if (clerkProfilesStr !== mergedProfilesStr) {
-        updateClerkMetadata(user, {
-          unsafeMetadata: {
-            ...user.unsafeMetadata,
-            profiles: mergedProfiles
-          }
-        }).catch(err => console.error("Error updating Clerk metadata:", err));
-      }
-      
-      setSynced(true);
+    const primary = user ? `profile-${subject}` : 'profile-guest';
+    const valid = (p: Profile) => typeof p?.id === 'string' && (p.id === primary || p.id.startsWith(`profile-${subject}:local:`));
+    let selected: Profile[] = [];
+    try {
+      const stored = JSON.parse(localStorage.getItem('toonplayer_scoped_profiles_' + subject) || '[]');
+      if (Array.isArray(stored)) selected = stored.filter(valid);
+    } catch {}
+    // Restore only profiles already scoped to this exact subject. Never restore arbitrary
+    // Clerk unsafeMetadata profile IDs from older releases that merged browser-local data.
+    for (const profile of previous.profiles.filter(valid)) if (!selected.some(p => p.id === profile.id)) selected.push(profile);
+    if (!selected.some(p => p.id === primary)) {
+      const name = user?.firstName || user?.username || 'Main';
+      const avatar = user?.imageUrl && !isDefaultAvatar(user.imageUrl) ? user.imageUrl : getAvatarUrl(name, 'red');
+      selected.unshift(user ? { id: primary, name, avatar, type: 'adult', isKids: false, theme: 'red' } : defaultProfiles.find(p => p.id === primary)!);
     }
-  }, [isLoaded, user, synced, syncProfile]);
+    if (!user) for (const profile of defaultProfiles) if (!selected.some(p => p.id === profile.id)) selected.push(profile);
+    scopedRef.current = subject;
+    useUserStore.setState({ profiles: selected, profileOwner: subject });
+    const active = selected.find(p => p.id === previous.activeProfileId)?.id || primary;
+    setActiveProfile(active);
+  }, [isLoaded, user, hasHydrated, profileOwner, setActiveProfile]);
 
-  // Keep Clerk unsafeMetadata in sync with subsequent Zustand profile changes
-  useEffect(() => {
-    if (!isLoaded || !user || !synced) return;
-
-    const localProfilesStr = JSON.stringify(profiles);
-    const clerkProfilesStr = JSON.stringify(user.unsafeMetadata?.profiles || []);
-
-    // Equality check: avoid sending duplicate updates if data hasn't changed or matches ref
-    if (localProfilesStr === lastSyncedProfilesRef.current || localProfilesStr === clerkProfilesStr) {
-      lastSyncedProfilesRef.current = localProfilesStr;
-      return;
-    }
-
-    const t = setTimeout(() => {
-      lastSyncedProfilesRef.current = localProfilesStr;
-      updateClerkMetadata(user, {
-        unsafeMetadata: {
-          ...user.unsafeMetadata,
-          profiles: profiles
-        }
-      }).catch(err => {
-        console.error("Error syncing profiles to Clerk:", err);
-        lastSyncedProfilesRef.current = "";
-      });
-    }, 1000);
-
-    return () => clearTimeout(t);
-  }, [profiles, user, isLoaded, synced]);
-  
   useEffect(() => {
     setMounted(true);
     const hydrated = useUserStore.persist.hasHydrated();
@@ -320,7 +258,10 @@ export default function LayoutContent({ children }: { children: React.ReactNode 
     : "pl-0";
 
   return (
+    <MotionConfig reducedMotion="user">
     <div className="min-h-dvh bg-bg-main text-[var(--text-main)] w-full m-0 p-0 relative max-w-full overflow-x-hidden">
+      <AppearanceSync />
+      <PointerMicroInteractions route={pathname || "/"} />
       <OpeningAnimation />
       {showSidebar && (
         <Suspense fallback={<aside className="fixed left-0 top-0 bottom-0 w-[72px] hidden md:block bg-[#0c0d12]/95 border-r border-white/[0.06]" />}>
@@ -385,5 +326,6 @@ export default function LayoutContent({ children }: { children: React.ReactNode 
       <SettingsModal isOpen={isSettingsOpen} onClose={() => setIsSettingsOpen(false)} />
 
     </div>
+    </MotionConfig>
   );
 }

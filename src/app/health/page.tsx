@@ -51,7 +51,7 @@ export default function HealthPage() {
             const data = await res.json();
             setProviders(data.providers || []);
             setSummary(data.summary || { healthy: 0, slow: 0, offline: 0, total: 0 });
-            setUpdatedAt(data.updatedAt || new Date().toISOString());
+            setUpdatedAt(data.updatedAt || '');
         } catch (err: any) {
             toast.error(err.message || 'Error updating health status');
         } finally {
@@ -62,15 +62,15 @@ export default function HealthPage() {
 
     const triggerPing = async () => {
         setIsPinging(true);
-        const checkToast = toast.loading('Pinging all provider endpoints...');
+        const checkToast = toast.loading('Refreshing recorded provider status...');
         try {
             const res = await fetch('/api/provider/health', { method: 'POST' });
             if (!res.ok) throw new Error('Failover ping test failed');
             const data = await res.json();
             setProviders(data.providers || []);
             setSummary(data.summary || { healthy: 0, slow: 0, offline: 0, total: 0 });
-            setUpdatedAt(data.updatedAt || new Date().toISOString());
-            toast.success('All providers audited successfully!', { id: checkToast });
+            setUpdatedAt(data.updatedAt || '');
+            toast(data.message || 'Status refreshed; no live provider test performed.', { id: checkToast });
         } catch (err: any) {
             toast.error(err.message || 'Error performing health check', { id: checkToast });
         } finally {

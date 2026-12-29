@@ -1,10 +1,6 @@
-import { Metadata } from "next";
+import { privateMetadata } from "@/lib/seo/site";
 
-export const metadata: Metadata = {
-    title: "Profile | ToonPlayer",
-    description: "ToonPlayer - Profile page.",
-    robots: { index: false, follow: false },
-};
+export const metadata = privateMetadata('Profile', 'Manage your profile.');
 
 export default function Layout({ children }: { children: React.ReactNode }) {
     return <>{children}</>;

@@ -7,30 +7,34 @@
 export type ClerkKeyType = 'production' | 'development' | 'unconfigured';
 export type DeploymentEnv = 'production' | 'preview' | 'development';
 
-export function getClerkPublishableKey(): string {
-  // 1. Check environment variable
-  const envKey = process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY;
-  if (envKey && envKey.startsWith("pk_") && !envKey.includes("your_") && !envKey.includes("placeholder")) {
-    return envKey;
-  }
+/** Validate the encoded frontend API host; never synthesize a fake Clerk key. */
+export function validClerkPublishableKey(key: string | undefined): key is string {
+  if (!key || !/^pk_(test|live)_[A-Za-z0-9+/=_-]+$/.test(key) || /placeholder|your_/i.test(key)) return false;
+  try {
+    const payload = key.replace(/^pk_(test|live)_/, '').replace(/-/g, '+').replace(/_/g, '/');
+    const decoded = atob(payload);
+    if (!decoded.endsWith('$')) return false;
+    const host = decoded.slice(0,-1);
+    return /^[a-z0-9]+(?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9]+(?:[a-z0-9-]*[a-z0-9])?)+$/i.test(host)
+      && !/^(?:none|example|placeholder|localhost)\./i.test(host);
+  } catch { return false; }
+}
 
-  // 2. Fallback safe mock key to keep ClerkProvider alive in guest mode without crashing React
-  // Base64 of 'none.clerk.accounts.dev$'
-  return "pk_test_bm9uZS5jbGVyay5hY2NvdW50cy5kZXYk";
+export function getClerkPublishableKey(): string | undefined {
+  const key = process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY;
+  return validClerkPublishableKey(key) ? key : undefined;
+}
+
+export function isClerkServerConfigured(): boolean {
+  const key = getClerkPublishableKey();
+  const secret = process.env.CLERK_SECRET_KEY;
+  return !!key && !!secret && /^sk_(?:test|live)_[A-Za-z0-9_-]{20,}$/.test(secret)
+    && !/placeholder|your_/i.test(secret) && key.split('_')[1] === secret.split('_')[1];
 }
 
 export function getClerkKeyType(): ClerkKeyType {
-  const envKey = process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY;
-  if (!envKey || !envKey.startsWith("pk_") || envKey.includes("your_") || envKey.includes("placeholder") || envKey.includes("none.clerk")) {
-    return 'unconfigured';
-  }
-  if (envKey.startsWith("pk_live_")) {
-    return 'production';
-  }
-  if (envKey.startsWith("pk_test_")) {
-    return 'development';
-  }
-  return 'unconfigured';
+  const key = getClerkPublishableKey();
+  return !key ? 'unconfigured' : key.startsWith('pk_live_') ? 'production' : 'development';
 }
 
 export function getDeploymentEnvironment(): DeploymentEnv {
@@ -44,21 +48,7 @@ export function getDeploymentEnvironment(): DeploymentEnv {
 }
 
 export function isClerkConfigured(): boolean {
-  const envKey = process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY;
-  if (envKey && envKey.startsWith("pk_") && !envKey.includes("your_") && !envKey.includes("placeholder")) {
-    return true;
-  }
-
-  // In development, Next.js Clerk may use automatic keyless dev keys
-  if (typeof window !== "undefined") {
-    // Client-side detection: Check if Clerk frontend API was initialized with a real dev key
-    const currentKey = (window as any)?.__clerk_publishable_key || "";
-    if (currentKey && currentKey.startsWith("pk_") && !currentKey.includes("none.clerk")) {
-      return true;
-    }
-  }
-
-  return false;
+  return !!getClerkPublishableKey();
 }
 
 export interface ClerkDiagnostics {

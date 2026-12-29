@@ -183,7 +183,8 @@ function MovieSearchContent() {
         const query = debouncedQuery.trim();
 
         // If no query and no filter selected, clear results and stop
-        if (!query && !selectedGenre && !selectedStatus) {
+        if ((!query && !selectedGenre && !selectedStatus) || (query && query.length < 2)) {
+            abortControllerRef.current?.abort();
             setResults([]);
             setLoading(false);
             setError(null);
@@ -202,18 +203,22 @@ function MovieSearchContent() {
 
         const params = new URLSearchParams();
         if (query) params.set("q", query);
-        if (selectedGenre && !query) params.set("genre", selectedGenre);
+        if (selectedGenre) params.set("genre", selectedGenre);
+        if (query) params.set("limit", "40");
         if (selectedStatus && !query) params.set("status", selectedStatus);
 
         try {
-            const res = await axios.get(`/api/prime/search?${params.toString()}`, {
+            const res = await axios.get(`${query ? "/api/search/unified" : "/api/prime/search"}?${params.toString()}`, {
                 signal: controller.signal,
                 timeout: 10000,
             });
 
             if (controller.signal.aborted) return;
 
-            let fetched: MovieItem[] = res.data.results || [];
+            let fetched: MovieItem[] = Array.isArray(res.data.results) ? res.data.results.map((item: MovieItem) => ({
+                ...item, media_type: item.media_type || item.type, poster_path: item.poster_path || item.image || null,
+                vote_average: item.vote_average ?? (item.rating == null ? undefined : Number(item.rating)),
+            })) : [];
             if (isKidsMode) {
                 fetched = fetched.filter((item: MovieItem) => item && isKidsFriendly(item));
             }
@@ -263,7 +268,7 @@ function MovieSearchContent() {
         : selectedGenre 
         ? `${selectedGenre} Titles` 
         : selectedStatus 
-        ? `${selectedStatus} Content`
+        ? (selectedStatus === "Completed" ? "Top Rated" : selectedStatus === "Ongoing" ? "New Releases" : selectedStatus + " Content")
         : "Discover Content";
 
     return (
@@ -277,7 +282,7 @@ function MovieSearchContent() {
             >
                 {/* Search Bar Container */}
                 <div className="relative w-full mb-6">
-                    <div className="relative flex items-center">
+                    <div className="tp-search-field rounded-2xl relative flex items-center">
                         <Search className="absolute left-4 w-5 h-5 text-[var(--text-muted)] pointer-events-none transition-colors" />
                         <input
                             type="text"
@@ -440,7 +445,7 @@ function MovieSearchContent() {
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
                         transition={{ duration: 0.25 }}
-                        className="pb-12"
+                        className="tp-skeleton-handoff pb-12"
                     >
                         <SearchErrorBoundary onReset={() => performSearch()}>
                             <MovieGrid items={results} />

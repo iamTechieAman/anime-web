@@ -1,62 +1,25 @@
-import { NextResponse } from 'next/server';
-import { z } from 'zod';
 import { hashPassword } from '@/lib/hashing';
-import { logSecurityEvent, isRateLimited } from '@/lib/security';
-import { sanitizeObject } from '@/lib/sanitizer';
+import { isLegacyAuthConfigured } from '@/lib/auth';
+import { clientAddress, isRateLimited, logSecurityEvent, readJson, RequestError } from '@/lib/security';
+import { registerSchema } from '@/lib/account-input';
+import { privateJson, routeError } from '@/lib/account-route';
 import connectToDatabase from '@/lib/db';
 import { User } from '@/models/User';
 
-// Zod schema for input validation
-const registerSchema = z.object({
-  email: z.string().email(),
-  password: z.string().min(8).regex(/[A-Z]/).regex(/[0-9]/), // Strong password policy
-  name: z.string().min(2),
-});
-
 export async function POST(req: Request) {
-  const ip = req.headers.get('x-forwarded-for') || 'unknown';
-  
-  // 1. Rate Limiting
-  if (isRateLimited(`register-${ip}`)) {
-    logSecurityEvent({ event: 'suspicious_traffic', ip, details: 'Registration rate limit exceeded' });
-    return NextResponse.json({ error: 'Too many requests' }, { status: 429 });
-  }
-
   try {
-    let body = await req.json();
-    body = sanitizeObject(body); // SANITIZE INPUT
-    const validated = registerSchema.parse(body);
-
-    // 2. Database Check
+    if (!isLegacyAuthConfigured()) throw new RequestError(503, 'Account registration unavailable');
+    if (isRateLimited('register:' + clientAddress(req), 10, 60_000)) throw new RequestError(429, 'Too many requests');
+    const validated = registerSchema.parse(await readJson(req));
     await connectToDatabase();
-    const existingUser = await User.findOne({ email: validated.email });
-
-    if (existingUser) {
-      logSecurityEvent({ event: 'auth_failure', ip, details: `Email already exists: ${validated.email}` });
-      return NextResponse.json({ error: 'User already exists' }, { status: 400 });
+    if (await User.exists({ email: validated.email }).maxTimeMS(5000)) {
+      return privateJson({ error: 'User already exists' }, 409);
     }
-
-    // 3. SECURE HASHING
-    const hashedPassword = await hashPassword(validated.password);
-
-    const newUser = new User({
-      email: validated.email,
-      password: hashedPassword,
-      name: validated.name,
-      role: 'user',
-    });
-
-    await newUser.save();
-
-    logSecurityEvent({ event: 'auth_success', ip, userId: newUser._id.toString(), details: 'User registered' });
-
-    return NextResponse.json({ message: 'User created successfully' }, { status: 201 });
-
-  } catch (err: any) {
-    if (err instanceof z.ZodError) {
-      return NextResponse.json({ error: 'Invalid input', details: err.flatten() }, { status: 400 });
-    }
-    console.error('Registration error:', err);
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+    await User.create({ email: validated.email, password: await hashPassword(validated.password), name: validated.name, role: 'user' });
+    logSecurityEvent({ event: 'auth_success' });
+    return privateJson({ message: 'User created successfully' }, 201);
+  } catch (err) {
+    if (typeof err === 'object' && err !== null && 'code' in err && err.code === 11000) return privateJson({ error: 'User already exists' }, 409);
+    return routeError(err);
   }
 }

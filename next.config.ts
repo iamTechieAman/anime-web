@@ -1,188 +1,89 @@
-// @ts-ignore
-import type { NextConfig } from "next";
-import withPWAInit from "@ducanh2912/next-pwa";
+import type { NextConfig } from "next/dist/server/config-shared";
 
-const withPWA = withPWAInit({
-  dest: "public",
-  disable: process.env.NODE_ENV === "development",
-  cacheOnFrontEndNav: true,
-  aggressiveFrontEndNavCaching: true,
-  reloadOnOnline: true,
-});
-
+// Protect private routes and API responses at the CDN as well as in handlers.
+// No permissive cross-origin proxy or global API cache rules.
+const privateHeaders = [
+  { key: "Cache-Control", value: "private, no-store, max-age=0" },
+  { key: "X-Robots-Tag", value: "noindex, nofollow" },
+];
 const nextConfig: NextConfig = {
-  // Disable compression since Cloudflare compresses all assets at the Edge
-  compress: false,
-  // Prevent OOM errors on Netlify by disabling linting/typescript during the final build
-  typescript: {
-    ignoreBuildErrors: true,
-  },
-  // Silences Turbopack error when using webpack plugins like PWA
-  // @ts-ignore
+  compress: true,
+  ...(process.env.BUILD_STANDALONE === "true" ? { output: "standalone" as const } : {}),
   turbopack: {},
-  experimental: {
-    cpus: 1,
-    workerThreads: false,
-  },
-  outputFileTracingExcludes: {
-    "*": [
-      "node_modules/@vercel/og/dist/yoga.wasm",
-      "node_modules/@vercel/og/dist/resvg.wasm",
-      "node_modules/@vercel/og/dist/index.edge.js"
-    ]
-  },
+  experimental: { cpus: 2, workerThreads: false },
   images: {
+    // CDN-delivered artwork is dimensioned by UI. Avoid server-side retrieval of
+    // arbitrary image/stream URLs and unsafe SVG optimizer processing.
     unoptimized: true,
-    dangerouslyAllowSVG: true,
-    contentDispositionType: 'attachment',
+    dangerouslyAllowSVG: false,
+    contentDispositionType: "attachment",
     remotePatterns: [
-      { protocol: 'https', hostname: 'api.dicebear.com' },
-      { protocol: 'https', hostname: 'img.clerk.com' },
-      { protocol: 'https', hostname: 's4.anilist.co' },
-      { protocol: 'https', hostname: 'allanime.day' },
-      { protocol: 'https', hostname: 'static.animesho.one' },
-      { protocol: 'https', hostname: 'aniwatchtv.to' },
-      { protocol: 'https', hostname: 'hianime.to' },
-      { protocol: 'https', hostname: 'img.hianime.to' },
-      { protocol: 'https', hostname: 'hianime.lol' },
-      { protocol: 'https', hostname: 'img.hianime.lol' },
-      { protocol: 'https', hostname: 'cdn.anipixcdn.co' },
-      { protocol: 'https', hostname: 'image.tmdb.org' },
-      { protocol: 'https', hostname: 'img.anikai.to' },
-      { protocol: 'https', hostname: 'static.anikai.to' },
-      { protocol: 'https', hostname: 'media.kitsu.io' },
-      { protocol: 'https', hostname: 'cdn.myanimelist.net' },
-      { protocol: 'https', hostname: 'artworks.thetvdb.com' },
-      { protocol: 'https', hostname: 'wp.youtube-anime.com' },
-      { protocol: 'https', hostname: 'allmanga.to' },
-      { protocol: 'https', hostname: 'gogocdn.net' },
-      { protocol: 'https', hostname: 'img.netto.com' },
-      { protocol: 'https', hostname: 'embed.su' },
-      { protocol: 'https', hostname: 'player.autoembed.cc' },
-      { protocol: 'https', hostname: 'dl.vidsrc.vip' },
-      { protocol: 'https', hostname: 'vidfast.pro' },
-      { protocol: 'https', hostname: 'vidstorm.ru' },
-      { protocol: 'https', hostname: 'autoembed.co' },
-      { protocol: 'https', hostname: 'vidsrc.xyz' },
-      { protocol: 'https', hostname: 'player.smashy.stream' },
-      { protocol: 'https', hostname: 'cineby.pro' },
-      { protocol: 'https', hostname: 'vidsrc.to' },
-      { protocol: 'https', hostname: 'vidsrc.pro' },
-      { protocol: 'https', hostname: 'peachify.top' },
-      { protocol: 'https', hostname: 'api.dicebear.com' },
+      { protocol: "https", hostname: "api.dicebear.com" },
+      { protocol: "https", hostname: "img.clerk.com" },
+      { protocol: "https", hostname: "s4.anilist.co" },
+      { protocol: "https", hostname: "image.tmdb.org" },
+      { protocol: "https", hostname: "cdn.myanimelist.net" },
+      { protocol: "https", hostname: "media.kitsu.io" },
+      { protocol: "https", hostname: "artworks.thetvdb.com" },
     ],
   },
   async headers() {
     return [
       {
-        source: '/login',
+        source: "/:path*",
         headers: [
-          { key: 'X-Robots-Tag', value: 'noindex' },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "X-Frame-Options", value: "SAMEORIGIN" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "Permissions-Policy", value: "camera=(), microphone=(self), geolocation=(), fullscreen=(self)" },
         ],
       },
       {
-        source: '/(.*)',
-        headers: [
-          { key: 'X-Content-Type-Options', value: 'nosniff' },
-          { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
-          { key: 'X-XSS-Protection', value: '1; mode=block' },
-          { key: 'Referrer-Policy', value: 'no-referrer-when-downgrade' },
-          {
-            key: 'Permissions-Policy',
-            value: 'camera=(), microphone=(self), geolocation=(), interest-cohort=(), fullscreen=(self "https://vidlink.pro" "https://vidsrc.to" "https://vidsrc.pro" "https://vidsrc.me" "https://autoembed.co" "https://cineby.pro" "https://vidfast.pro" "https://peachify.top" "https://multiembed.mov" "https://embed.su" "https://megacloud.tv" "https://rapid-cloud.co")',
-          },
-        ],
+        source: "/api/:path*",
+        headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
       },
+      ...["/api/auth/:path*", "/api/user/:path*", "/api/subscribe/:path*", "/api/transcribe/:path*", "/api/servers/:path*",
+          "/api/provider/:path*", "/api/proxy/:path*", "/api/download/:path*", "/api/resolve-embed/:path*", "/api/health/:path*",
+          "/login/:path*", "/register/:path*", "/profile/:path*", "/settings/:path*", "/favorites/:path*", "/watchlist/:path*", "/history/:path*", "/sso-callback/:path*"].map(source => ({ source, headers: privateHeaders })),
       {
-        // Watch page: relax restrictions so all embed iframes can load and go fullscreen
-        source: '/watch/(.*)',
+        source: "/watch/:path*",
         headers: [
-          {
-            key: 'Content-Security-Policy',
-            value: [
-              "default-src 'self'",
-              "script-src 'self' 'unsafe-inline' 'unsafe-eval' https: blob:",
-              "style-src 'self' 'unsafe-inline' https:",
-              "img-src 'self' data: blob: https:",
-              "media-src 'self' blob: https:",
-              "connect-src 'self' https: wss:",
-              "frame-src *",
-              "worker-src 'self' blob:",
-              "font-src 'self' data: https:",
-              "object-src 'none'",
-            ].join('; '),
-          },
-          {
-            key: 'Permissions-Policy',
-            value: 'fullscreen=*, autoplay=*, encrypted-media=*, picture-in-picture=*',
-          },
+          ...privateHeaders,
+          { key: "Content-Security-Policy", value: [
+            "default-src 'self'",
+            "script-src 'self' 'unsafe-inline' https://*.clerk.accounts.dev https://clerk.toonplayer.in" + (process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : ""),
+            "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+            "img-src 'self' data: blob: https://image.tmdb.org https://s4.anilist.co https://img.clerk.com https://cdn.myanimelist.net",
+            "media-src 'self' blob:",
+            "connect-src 'self' https://*.clerk.accounts.dev https://clerk.toonplayer.in",
+            "frame-src 'self' https://*.clerk.accounts.dev https://clerk.toonplayer.in",
+            "worker-src 'self' blob:",
+            "font-src 'self' data: https://fonts.gstatic.com",
+            "object-src 'none'", "base-uri 'self'", "frame-ancestors 'self'",
+          ].join("; ") },
         ],
       },
-      {
-        // Universal API CORS headers for internal & SSR fetches
-        source: '/api/:path*',
-        headers: [
-          { key: 'Access-Control-Allow-Origin', value: '*' },
-          { key: 'Access-Control-Allow-Methods', value: 'GET, POST, PUT, DELETE, OPTIONS' },
-          { key: 'Access-Control-Allow-Headers', value: 'Content-Type, Authorization, X-Requested-With, X-Nextjs-Data, Accept' },
-        ],
-      },
-      {
-        // Proxy embed route: return permissive headers so browser loads iframes freely
-        source: '/api/proxy/embed',
-        headers: [
-          { key: 'X-Frame-Options', value: 'ALLOWALL' },
-          { key: 'Access-Control-Allow-Origin', value: '*' },
-          { key: 'Access-Control-Allow-Methods', value: 'GET, OPTIONS' },
-          { key: 'Access-Control-Allow-Headers', value: '*' },
-        ],
-      },
-      {
-        source: '/manifest.webmanifest',
-        headers: [
-          { key: 'Content-Type', value: 'application/manifest+json; charset=utf-8' },
-          { key: 'Access-Control-Allow-Origin', value: '*' },
-          { key: 'Cache-Control', value: 'public, max-age=86400, stale-while-revalidate=604800' },
-        ],
-      },
-      {
-        source: '/manifest.json',
-        headers: [
-          { key: 'Content-Type', value: 'application/manifest+json; charset=utf-8' },
-          { key: 'Access-Control-Allow-Origin', value: '*' },
-          { key: 'Cache-Control', value: 'public, max-age=86400, stale-while-revalidate=604800' },
-        ],
-      },
+      { source: "/cartoon/:path*", headers: privateHeaders },
+      { source: "/sw.js", headers: [
+        { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
+        { key: "Service-Worker-Allowed", value: "/" },
+        { key: "Content-Type", value: "application/javascript; charset=utf-8" },
+      ] },
+      ...["/manifest.webmanifest", "/manifest.json"].map(source => ({ source, headers: [
+        { key: "Content-Type", value: "application/manifest+json; charset=utf-8" },
+        { key: "Cache-Control", value: "public, max-age=3600, stale-while-revalidate=86400" },
+      ] })),
     ];
   },
   async rewrites() {
     return [
-      {
-        source: '/manifest.json',
-        destination: '/manifest.webmanifest',
-      },
-      {
-        source: '/anime',
-        destination: '/browse?type=tv&language=ja',
-      },
-      {
-        source: '/movies',
-        destination: '/browse?type=movie',
-      },
-      {
-        source: '/tv',
-        destination: '/browse?type=tv',
-      },
-      {
-        source: '/trending',
-        destination: '/discover',
-      },
-      {
-        source: '/top-rated',
-        destination: '/browse?sort_by=vote_average.desc',
-      },
+      { source: "/manifest.json", destination: "/manifest.webmanifest" },
+      { source: "/anime", destination: "/browse?type=tv&language=ja" },
+      { source: "/movies", destination: "/browse?type=movie" },
+      { source: "/tv", destination: "/browse?type=tv" },
+      { source: "/trending", destination: "/discover" },
+      { source: "/top-rated", destination: "/browse?sort_by=vote_average.desc" },
     ];
-  }
+  },
 };
-
-export default withPWA(nextConfig);
+export default nextConfig;

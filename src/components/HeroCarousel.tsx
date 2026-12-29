@@ -1,10 +1,12 @@
 "use client";
 
+import { LiquidHeart } from "@/components/MicroInteractions";
+
 import { useState, useEffect, useRef, useCallback } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import useSWR from "swr";
-import { Play, ChevronLeft, ChevronRight, Check, Plus, Volume2, VolumeX, Shuffle, Info, Sparkles, Star } from "lucide-react";
+import { ChevronLeft, ChevronRight, Shuffle, Info, Sparkles, Star } from "lucide-react";
 import axios from "axios";
 import { useWatch } from "@/context/WatchContext";
 import { useUserStore, isKidsFriendly } from "@/store/userStore";
@@ -75,8 +77,8 @@ const DEFAULT_HERO_SLIDES: Slide[] = [
         rating: "87%",
         release: "2024",
         quality: "HD",
-        type: "ANIME",
-        link: "/watch/anime/85937"
+        type: "TV",
+        link: "/watch/tv/85937"
     },
     {
         id: "105",
@@ -100,16 +102,12 @@ export default function HeroCarousel() {
 
     const [current, setCurrent] = useState(0);
     const [slides, setSlides] = useState<Slide[]>(DEFAULT_HERO_SLIDES);
-    const [activeTrailerKey, setActiveTrailerKey] = useState<string | null>(null);
-    const [isMuted, setIsMuted] = useState(true);
     const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
     const [touchStart, setTouchStart] = useState(0);
     const [touchEnd, setTouchEnd] = useState(0);
 
     const timerRef = useRef<NodeJS.Timeout | null>(null);
-    const trailerTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-    const iframeRef = useRef<HTMLIFrameElement>(null);
-    const { addToWatchlist, removeFromWatchlist, isInWatchlist } = useWatch();
+    const { addToWatchlist, removeFromWatchlist, watchlist } = useWatch();
 
     const fetcher = (url: string) => axios.get(url).then(res => res.data);
 
@@ -121,10 +119,6 @@ export default function HeroCarousel() {
 
     // Check user preferences on mount (mute & reduced-motion)
     useEffect(() => {
-        const storedMute = localStorage.getItem("toonplayer_hero_muted");
-        if (storedMute !== null) {
-            setIsMuted(storedMute === "true");
-        }
         if (typeof window !== "undefined") {
             const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
             setPrefersReducedMotion(motionQuery.matches);
@@ -143,11 +137,11 @@ export default function HeroCarousel() {
                 const isTv = mediaType === "tv";
                 const isAnime = mediaType === "anime";
                 const title = item.title || item.name;
-                const description = item.overview || "Stream this title in high definition on ToonPlayer.";
+                const description = item.overview || "Description unavailable.";
                 const image = item.backdrop_path ? `https://image.tmdb.org/t/p/original${item.backdrop_path}` : (item.poster_path ? `https://image.tmdb.org/t/p/w1280${item.poster_path}` : "");
                 const cover = item.poster_path ? `https://image.tmdb.org/t/p/w500${item.poster_path}` : image;
-                const rating = item.vote_average ? `${(item.vote_average * 10).toFixed(0)}%` : "85%";
-                const release = (item.release_date || item.first_air_date || "2025").split("-")[0];
+                const rating = item.vote_average ? `${(item.vote_average * 10).toFixed(0)}%` : "";
+                const release = (item.release_date || item.first_air_date || "").split("-")[0];
                 const type = isAnime ? "ANIME" : isTv ? "SERIES" : "MOVIE";
                 const link = isAnime ? `/watch/anime/${item.id}` : `/watch/${mediaType}/${item.id}`;
 
@@ -157,10 +151,10 @@ export default function HeroCarousel() {
                     description,
                     image,
                     cover,
-                    tags: [type, "HD", "TRENDING"],
+                    tags: [type, "TRENDING"],
                     rating,
                     release,
-                    quality: item.vote_average > 7.5 ? "4K UHD" : "HD",
+                    quality: "",
                     type,
                     link
                 };
@@ -169,6 +163,7 @@ export default function HeroCarousel() {
             const validSlides = formattedSlides.filter(s => s && s.image && s.image !== "");
             if (validSlides.length > 0) {
                 setSlides(validSlides.slice(0, 10));
+                setCurrent(0);
             }
         } catch (err) {
             console.error("[HeroCarousel] Error processing slides:", err);
@@ -208,13 +203,13 @@ export default function HeroCarousel() {
 
     useEffect(() => {
         if (slides.length === 0) return;
-        if (activeTrailerKey || prefersReducedMotion) {
+        if (prefersReducedMotion) {
             if (timerRef.current) clearInterval(timerRef.current);
         } else {
             startAutoRotate();
         }
         return () => { if (timerRef.current) clearInterval(timerRef.current); };
-    }, [slides.length, activeTrailerKey, prefersReducedMotion, startAutoRotate]);
+    }, [slides.length, prefersReducedMotion, startAutoRotate]);
 
     // Keyboard navigation (ArrowLeft & ArrowRight)
     useEffect(() => {
@@ -230,32 +225,6 @@ export default function HeroCarousel() {
         return () => window.removeEventListener("keydown", handleKeyDown);
     }, [prevSlide, nextSlide]);
 
-    // Handle trailer preview on slide change
-    useEffect(() => {
-        if (slides.length === 0) return;
-        setActiveTrailerKey(null);
-        if (trailerTimeoutRef.current) clearTimeout(trailerTimeoutRef.current);
-
-        const activeSlide = slides[current];
-        if (!activeSlide) return;
-
-        trailerTimeoutRef.current = setTimeout(async () => {
-            try {
-                const typeHint = activeSlide.type === "SERIES" || activeSlide.type === "TV" ? "tv" : "movie";
-                const res = await axios.get(`/api/prime/details?id=${activeSlide.id}&type=${typeHint}`);
-                if (res.data?.trailer?.key) {
-                    setActiveTrailerKey(res.data.trailer.key);
-                }
-            } catch {
-                // Silently fallback to backdrop image
-            }
-        }, 3500);
-
-        return () => {
-            if (trailerTimeoutRef.current) clearTimeout(trailerTimeoutRef.current);
-        };
-    }, [current, slides]);
-
     // Swipe handlers for touch screens
     const handleTouchStart = (e: React.TouchEvent) => setTouchStart(e.targetTouches[0].clientX);
     const handleTouchMove = (e: React.TouchEvent) => setTouchEnd(e.targetTouches[0].clientX);
@@ -268,28 +237,21 @@ export default function HeroCarousel() {
         setTouchEnd(0);
     };
 
-    const toggleMute = () => {
-        const nextMute = !isMuted;
-        setIsMuted(nextMute);
-        localStorage.setItem("toonplayer_hero_muted", String(nextMute));
-        if (iframeRef.current) {
-            const command = nextMute ? '{"event":"command","func":"mute","args":[]}' : '{"event":"command","func":"unMute","args":[]}';
-            iframeRef.current.contentWindow?.postMessage(command, "*");
-        }
-    };
-
     const activeSlide = slides[current] || DEFAULT_HERO_SLIDES[0];
     const slideId = String(activeSlide.id);
-    const inWatchlist = isInWatchlist(slideId);
+    const slideType = activeSlide.type === "ANIME" ? "anime" : activeSlide.type === "SERIES" || activeSlide.type === "TV" ? "tv" : "movie";
+    const scopedId = `${slideType}:${slideType === "anime" ? "al" : "tmdb"}:${slideId}`;
+    const savedEntry = watchlist.find(item => item.type === slideType && (item.id === scopedId || item.showId === slideId || item.id === slideId));
+    const inWatchlist = !!savedEntry;
 
     const toggleWatchlist = () => {
         if (inWatchlist) {
-            removeFromWatchlist(slideId);
+            if (savedEntry) removeFromWatchlist(savedEntry.id);
         } else {
             addToWatchlist({
-                id: slideId,
+                id: scopedId,
                 showId: slideId,
-                type: activeSlide.type === "SERIES" || activeSlide.type === "TV" ? "tv" : "movie",
+                type: slideType,
                 title: activeSlide.title,
                 poster: activeSlide.cover
             });
@@ -319,17 +281,6 @@ export default function HeroCarousel() {
                             visibility: isActive ? "visible" : "hidden"
                         }}
                     >
-                        {isActive && activeTrailerKey ? (
-                            <div className="absolute inset-0 w-full h-full pointer-events-none overflow-hidden">
-                                <iframe
-                                    ref={iframeRef}
-                                    src={`https://www.youtube.com/embed/${activeTrailerKey}?autoplay=1&mute=${isMuted ? 1 : 0}&controls=0&loop=1&playlist=${activeTrailerKey}&showinfo=0&rel=0&iv_load_policy=3&playsinline=1&enablejsapi=1`}
-                                    title="Hero Spotlight Trailer"
-                                    className="absolute top-1/2 left-1/2 w-[300vw] h-[300vh] sm:w-[200vw] sm:h-[200vh] lg:w-[150vw] lg:h-[150vh] -translate-x-1/2 -translate-y-1/2 border-0"
-                                    allow="autoplay; encrypted-media"
-                                />
-                            </div>
-                        ) : (
                             <div className="absolute inset-0 bg-[#0d0d12]">
                                 {/* Desktop Backdrop */}
                                 {slide.image ? (
@@ -337,7 +288,7 @@ export default function HeroCarousel() {
                                         src={slide.image}
                                         alt={slide.title}
                                         fill
-                                        priority={i === current || i === 0}
+                                        priority={i === 0} loading={i === 0 ? undefined : "lazy"}
                                         className="object-cover object-center lg:object-[center_20%] opacity-85 hidden sm:block"
                                         sizes="100vw"
                                     />
@@ -347,12 +298,11 @@ export default function HeroCarousel() {
                                     src={slide.cover || slide.image}
                                     alt={slide.title}
                                     fill
-                                    priority={i === current || i === 0}
+                                    priority={i === 0} loading={i === 0 ? undefined : "lazy"}
                                     className="object-cover object-center opacity-65 block sm:hidden"
                                     sizes="100vw"
                                 />
                             </div>
-                        )}
                     </div>
                 );
             })}
@@ -386,15 +336,12 @@ export default function HeroCarousel() {
                         {activeSlide.rating && activeSlide.rating !== "?" && (
                             <span className="inline-flex items-center gap-1 text-emerald-400 font-extrabold bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-md">
                                 <Star className="w-3 h-3 fill-emerald-400 text-emerald-400" />
-                                {activeSlide.rating} Match
+                                {activeSlide.rating} rating
                             </span>
                         )}
                         <span className="text-zinc-300 font-semibold">{activeSlide.release}</span>
                         <span className="bg-white/10 px-2 py-0.5 rounded-md text-[10px] uppercase font-bold border border-white/15 text-white/90">
                             {activeSlide.type}
-                        </span>
-                        <span className="bg-white/10 px-2 py-0.5 rounded-md text-[10px] uppercase font-bold border border-white/15 text-accent-warm">
-                            {activeSlide.quality}
                         </span>
                     </div>
 
@@ -407,26 +354,10 @@ export default function HeroCarousel() {
 
                     {/* Action Buttons */}
                     <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 w-full sm:w-auto pt-2">
-                        {/* Play Action */}
-                        <Link href={activeSlide.link} scroll={false} className="flex-1 sm:flex-none">
-                            <button 
-                                className="w-full flex items-center justify-center gap-2 px-7 py-2.5 md:py-3 bg-white text-black hover:bg-zinc-200 font-extrabold rounded-xl transition-all shadow-xl active:scale-95 cursor-pointer text-sm md:text-base group/btn"
-                            >
-                                <Play className="w-4 h-4 md:w-5 h-5 fill-black group-hover/btn:scale-110 transition-transform" />
-                                <span>Play Now</span>
-                            </button>
+                        <Link href={activeSlide.link} scroll={false} className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-7 py-2.5 md:py-3 bg-white text-black hover:bg-zinc-200 font-extrabold rounded-xl transition-all shadow-xl text-sm md:text-base">
+                            <Info className="w-4 h-4 md:w-5 h-5" /> View Details
                         </Link>
 
-                        {/* View Details Action */}
-                        <Link href={activeSlide.link} scroll={false} className="flex-1 sm:flex-none">
-                            <button 
-                                className="w-full flex items-center justify-center gap-2 px-5 py-2.5 md:py-3 bg-white/10 hover:bg-white/20 backdrop-blur-md text-white font-bold rounded-xl border border-white/15 transition-all shadow-lg active:scale-95 cursor-pointer text-sm md:text-base"
-                            >
-                                <Info className="w-4 h-4 md:w-5 h-5" />
-                                <span>Details</span>
-                            </button>
-                        </Link>
-                        
                         {/* My List / Watchlist Action */}
                         <button 
                             onClick={toggleWatchlist}
@@ -436,8 +367,9 @@ export default function HeroCarousel() {
                                     : "bg-white/10 hover:bg-white/20 border-white/15 text-white font-bold"
                             }`}
                             title={inWatchlist ? "Remove from My List" : "Add to My List"}
+                            aria-label={inWatchlist ? "Remove from My List" : "Add to My List"} aria-pressed={inWatchlist} data-tp-magnetic
                         >
-                            {inWatchlist ? <Check className="w-4 h-4 md:w-5 h-5" /> : <Plus className="w-4 h-4 md:w-5 h-5" />}
+                            <LiquidHeart saved={inWatchlist} />
                             <span className="hidden sm:inline">{inWatchlist ? "In List" : "My List"}</span>
                         </button>
 
@@ -455,17 +387,7 @@ export default function HeroCarousel() {
                             <span className="hidden md:inline">Surprise Me</span>
                         </button>
 
-                        {/* Mute Button Toggle when trailer is playing */}
-                        {activeTrailerKey && (
-                            <button 
-                                onClick={toggleMute}
-                                className="w-10 h-10 md:w-11 md:h-11 rounded-xl flex items-center justify-center bg-black/60 hover:bg-black/80 border border-white/20 backdrop-blur-md text-white transition-all active:scale-90 cursor-pointer shadow-xl"
-                                title={isMuted ? "Unmute Trailer" : "Mute Trailer"}
-                                aria-label={isMuted ? "Unmute Trailer" : "Mute Trailer"}
-                            >
-                                {isMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-                            </button>
-                        )}
+
                     </div>
                 </div>
             </div>

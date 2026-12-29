@@ -1,9 +1,6 @@
-import { Metadata } from "next";
+import { privateMetadata } from "@/lib/seo/site";
 
-export const metadata: Metadata = {
-    title: "Favorites | ToonPlayer",
-    description: "Your saved favorite movies, television series, and anime on ToonPlayer.",
-};
+export const metadata = privateMetadata('Favorites', 'Your personal favorites.');
 
 export default function FavoritesLayout({ children }: { children: React.ReactNode }) {
     return <>{children}</>;
