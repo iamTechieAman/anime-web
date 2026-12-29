@@ -1,10 +1,11 @@
-import type { MetadataRoute } from 'next/dist/types';
+// @ts-ignore
+import type { MetadataRoute } from 'next';
 
 export default function manifest(): MetadataRoute.Manifest {
     return {
-        name: 'ToonPlayer',
+        name: 'ToonPlayer — Watch Free Anime, Movies & TV Shows',
         short_name: 'ToonPlayer',
-        description: 'Discover information about anime, movies and television series.',
+        description: 'Watch anime, movies and TV shows online in HD. Discover trending anime, latest episodes and premium streaming experience on ToonPlayer.',
         start_url: '/',
         scope: '/',
         display: 'standalone',

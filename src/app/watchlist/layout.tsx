@@ -1,6 +1,9 @@
-import { privateMetadata } from "@/lib/seo/site";
+import { Metadata } from "next";
 
-export const metadata = privateMetadata('Watchlist', 'Your personal list.');
+export const metadata: Metadata = {
+    title: "Watchlist & Favorites | ToonPlayer",
+    description: "Your saved collection of movies, TV series, and anime with custom folders and tags.",
+};
 
 export default function Layout({ children }: { children: React.ReactNode }) {
     return <>{children}</>;

@@ -1,7 +1,5 @@
 "use client";
 
-import { PillGlide } from "@/components/MicroInteractions";
-
 import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { Search, X, SlidersHorizontal, Bell, Play, ChevronDown, User, Bookmark, Clock, TrendingUp, Sparkles, LogIn } from "lucide-react";
@@ -12,13 +10,13 @@ import { useMobileUI } from "@/context/MobileUIContext";
 import { useNotifications } from "@/context/NotificationContext";
 import { useAdBlock } from "@/context/AdBlockContext";
 import { formatDistanceToNow } from 'date-fns';
-import { useUser, useClerk, useAuthConfigured } from "@/context/OptionalAuth";
+import { SignInButton, UserButton, useUser, useClerk } from "@clerk/nextjs";
 import Logo from "@/components/Logo";
 import Fuse from "fuse.js";
 import CustomProfileMenu from "@/components/CustomProfileMenu";
 import Image from "next/image";
 import { useUserStore } from "@/store/userStore";
-
+import { isClerkConfigured } from "@/lib/clerkConfig";
 import toast from "react-hot-toast";
 
 const GENRES = ["Action","Adventure","Animation","Comedy","Crime","Documentary","Drama","Family","Fantasy","History","Horror","Music","Mystery","Romance","Science Fiction","Thriller","War","Western"];
@@ -48,10 +46,10 @@ export default function Header() {
     const sortBy = searchParams?.get("sort_by");
     const isTrending = (searchParams?.get("trending") === "true") || (Boolean(sortBy?.includes("popularity")) && !genreId && (!type || type === "all"));
 
-    if (item.key === "anime") return type === "anime" && !isTrending;
-    if (item.key === "cartoons") return !isTrending && type !== "anime" && (genreId === "16" || type === "cartoon");
+    if (item.key === "anime") return type === "anime";
+    if (item.key === "cartoons") return genreId === "16" || type === "cartoon";
     if (item.key === "trending") return isTrending;
-    if (item.key === "movies") return type === "movie" && !isTrending && genreId !== "16";
+    if (item.key === "movies") return type === "movie" && !isTrending;
     return false;
   };
 
@@ -83,11 +81,10 @@ export default function Header() {
   const { isAdBlockEnabled, toggleAdBlock } = useAdBlock();
   const { isLoaded: isUserLoaded, isSignedIn } = useUser();
   const { openSignIn } = useClerk();
-  const authConfigured = useAuthConfigured();
   const [isMounted, setIsMounted] = useState(false);
 
   const handleLoginClick = () => {
-    if (!authConfigured) {
+    if (!isClerkConfigured()) {
       toast("Account login is currently unavailable in this environment. You can continue browsing as a guest.", {
         icon: "ℹ️",
         duration: 5000,
@@ -166,18 +163,18 @@ export default function Header() {
     }
     if (fuseRef.current) {
       const local = fuseRef.current.search(q).map(r => r.item);
-      setSuggestions(local.slice(0,10));
-    } else { setSuggestions([]); }
+      if (local.length > 0) setSuggestions(local.slice(0,10));
+    }
     const controller = new AbortController();
     const t = setTimeout(async () => {
       if (q.length < 2) return;
       try {
         const res = await axios.get(UNIFIED_SEARCH_URL, { 
           params:{ q },
-          signal: controller.signal, timeout: 10000
+          signal: controller.signal 
         });
         if (controller.signal.aborted) return;
-        const net = Array.isArray(res.data.results) ? res.data.results : [];
+        const net = res.data.results || [];
         if (net.length > 0) {
           const nf = new Fuse(net, { keys:[{name:'title',weight:2},{name:'altTitles',weight:1.8},{name:'format',weight:1}], threshold:0.3, distance:100, shouldSort:true });
           const ranked = nf.search(q).map(r => r.item);
@@ -299,15 +296,12 @@ export default function Header() {
         </div>
 
         {/* Quick Category Navigation Tabs (Anime, Cartoons, Movies, Trending) */}
-        <nav className="tp-pills hidden lg:flex items-center gap-1 shrink-0 bg-white/[0.03] border border-white/[0.07] rounded-full p-1 backdrop-blur-md ml-2">
-          <PillGlide activeKey={CATEGORY_ITEMS.find(isCurrentCategory)?.key || ""} />
+        <nav className="hidden md:flex items-center gap-1 shrink-0 bg-white/[0.03] border border-white/[0.07] rounded-full p-1 backdrop-blur-md ml-2">
           {CATEGORY_ITEMS.map((cat) => {
             const isActive = isCurrentCategory(cat);
             return (
               <Link
                 key={cat.key}
-                data-pill-active={isActive}
-                aria-current={isActive ? "page" : undefined}
                 href={cat.href}
                 scroll={false}
                 className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all duration-200 select-none whitespace-nowrap ${
@@ -334,15 +328,14 @@ export default function Header() {
 
         {/* Center Section - PC Search Bar */}
         {deviceMode==="pc" && (
-          <div className="flex-1 mx-2 xl:mx-6 hidden md:flex items-center justify-center min-w-0 max-w-[850px]">
+          <div className="flex-1 mx-6 hidden md:flex items-center justify-center min-w-[280px] lg:min-w-[480px] max-w-[850px]">
             <button 
               onClick={() => window.dispatchEvent(new Event("openCommandPalette"))}
               className="pointer-events-auto w-full flex items-center relative h-10 bg-white/[0.03] hover:bg-white/[0.06] border border-white/[0.08] hover:border-accent/40 rounded-full transition-all duration-[250ms] ease-apple text-left outline-none focus-visible:ring-2 focus-visible:ring-accent group/search shadow-inner"
               aria-label="Open search command palette"
-              data-tp-magnetic
             >
               <div className="flex-1 flex items-center min-w-0 pl-4 pr-3 h-full gap-2.5">
-                <Search data-tp-velocity className="w-4 h-4 text-zinc-400 group-hover/search:text-accent transition-colors shrink-0" />
+                <Search className="w-4 h-4 text-zinc-400 group-hover/search:text-accent transition-colors shrink-0" />
                 <span className="text-[13px] text-zinc-400 group-hover/search:text-zinc-300 font-medium flex-1 truncate transition-colors">
                   Search movies, anime, series, genres...
                 </span>
@@ -416,7 +409,7 @@ export default function Header() {
           {/* Notifications */}
           <div ref={notifRef} className="relative hidden sm:block hide-scrollbar">
             <button 
-              aria-label="View notifications" aria-expanded={showNotifications}
+              aria-label="View notifications"
               onClick={() => {
                 if (!showNotifications) {
                   setShowNotifications(true);
@@ -436,7 +429,7 @@ export default function Header() {
             </button>
             <AnimatePresence>
               {showNotifications && (
-                <motion.div data-tp-origin-menu onKeyDown={e => { if (e.key === "Escape") { setShowNotifications(false); notifRef.current?.querySelector("button")?.focus(); } }} style={{ transformOrigin: "top right" }} initial={{opacity:0,y:8,scale:0.95}} animate={{opacity:1,y:0,scale:1}} exit={{opacity:0,y:8,scale:0.95}}
+                <motion.div initial={{opacity:0,y:8,scale:0.95}} animate={{opacity:1,y:0,scale:1}} exit={{opacity:0,y:8,scale:0.95}}
                   className="absolute top-full right-4 md:-right-2 mt-2 w-[90vw] md:w-[320px] max-w-[320px] bg-[#111218]/95 border border-white/10 rounded-2xl shadow-2xl overflow-hidden backdrop-blur-xl z-50">
                   <div className="p-3.5 border-b border-border-color bg-white/5 flex items-center justify-between">
                     <div className="flex items-center gap-2">

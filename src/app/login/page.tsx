@@ -2,11 +2,10 @@
 
 import { useEffect, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { SignIn } from "@clerk/nextjs";
-import { useUser, useAuthConfigured } from "@/context/OptionalAuth";
+import { SignIn, useUser } from "@clerk/nextjs";
 import { Play, ArrowRight, ShieldAlert, Sparkles } from "lucide-react";
 import Link from "next/link";
-
+import { isClerkConfigured } from "@/lib/clerkConfig";
 import { useUserStore } from "@/store/userStore";
 
 function LoginContent() {
@@ -14,9 +13,8 @@ function LoginContent() {
   const { setActiveProfile } = useUserStore();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const requested = searchParams.get("redirect_url") || "/";
-  const redirectUrl = /^\/(?![\/\\])/.test(requested) && !/[\x00-\x1f\x7f\\]/.test(requested) ? requested : "/";
-  const hasClerk = useAuthConfigured();
+  const redirectUrl = searchParams.get("redirect_url") || "/";
+  const hasClerk = isClerkConfigured();
 
   useEffect(() => {
     if (userLoaded && isSignedIn) {
@@ -49,7 +47,7 @@ function LoginContent() {
             Toon<span className="text-accent">Player</span>
           </span>
         </Link>
-        <p className="text-xs text-zinc-400 mt-2 font-medium">Anime & movie discovery</p>
+        <p className="text-xs text-zinc-400 mt-2 font-medium">Free HD Anime & Movie Streaming</p>
       </div>
 
       {/* Main Authentication Card */}
@@ -83,7 +81,7 @@ function LoginContent() {
 
             <h2 className="text-lg font-bold text-white mb-2">Authentication Unavailable</h2>
             <p className="text-xs text-zinc-400 leading-relaxed mb-6">
-              Cloud account authentication is not configured in this environment. You can explore the catalog and discovery features in Guest Mode.
+              Cloud account authentication is not configured in this environment. You can freely explore the full catalog, watch anime and movies, and use AI discovery in Guest Mode.
             </p>
 
             <button

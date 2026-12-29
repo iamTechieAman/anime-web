@@ -1,6 +1,9 @@
-import { privateMetadata } from "@/lib/seo/site";
+import { Metadata } from "next";
 
-export const metadata = privateMetadata('Support', 'Redirect to the corresponding information page.');
+export const metadata: Metadata = {
+    title: "Support | ToonPlayer",
+    description: "Get assistance, report bugs, or submit inquiries to the ToonPlayer team.",
+};
 
 export default function SupportLayout({ children }: { children: React.ReactNode }) {
     return <>{children}</>;

@@ -1,34 +1,51 @@
-import { requireAccountSession, privateJson, routeError } from '@/lib/account-route';
-import { assertSameOrigin, isRateLimited, readJson, RequestError } from '@/lib/security';
-import { itemIdSchema, watchlistSchema } from '@/lib/account-input';
+import { NextResponse } from 'next/server';
+import { cookies } from 'next/headers';
+import { verifyToken } from '@/lib/auth';
 import connectToDatabase from '@/lib/db';
 import { User } from '@/models/User';
 
 export async function POST(req: Request) {
   try {
-    const session = await requireAccountSession();
-    if (isRateLimited('favorite:' + session.userId, 60)) throw new RequestError(429, 'Too many requests');
-    const item = watchlistSchema.parse(await readJson(req));
+    const cookieStore = await cookies();
+    const token = cookieStore.get('toonplayer_session')?.value;
+    if (!token) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+
+    const payload = await verifyToken(token);
+    if (!payload || !payload.userId) return NextResponse.json({ error: 'Invalid token' }, { status: 401 });
+
+    const item = await req.json();
     await connectToDatabase();
-    const result = await User.updateOne(
-      { _id: session.userId, 'watchlist.id': { $ne: item.id } },
-      { $push: { watchlist: { $each: [{ ...item, addedAt: Date.now() }], $position: 0, $slice: 300 } } },
-      { runValidators: true }
-    ).maxTimeMS(5000);
-    if (result.matchedCount === 0 && !await User.exists({ _id: session.userId }).maxTimeMS(5000)) throw new RequestError(404, 'User not found');
-    return privateJson({ success: true });
-  } catch (err) { return routeError(err); }
+    
+    // Add to watchlist if not exists
+    const user = await User.findById(payload.userId);
+    if (user && !user.watchlist.some((w: any) => w.id === item.id)) {
+      user.watchlist.unshift({ ...item, addedAt: Date.now() });
+      await user.save();
+    }
+
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+  }
 }
 
 export async function DELETE(req: Request) {
   try {
-    assertSameOrigin(req);
-    const session = await requireAccountSession();
-    if (isRateLimited('favorite:' + session.userId, 60)) throw new RequestError(429, 'Too many requests');
-    const id = itemIdSchema.parse(new URL(req.url).searchParams.get('id'));
+    const cookieStore = await cookies();
+    const token = cookieStore.get('toonplayer_session')?.value;
+    if (!token) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+
+    const payload = await verifyToken(token);
+    if (!payload) return NextResponse.json({ error: 'Invalid token' }, { status: 401 });
+
+    const { searchParams } = new URL(req.url);
+    const id = searchParams.get('id');
+
     await connectToDatabase();
-    const result = await User.updateOne({ _id: session.userId }, { $pull: { watchlist: { id } } }).maxTimeMS(5000);
-    if (!result.matchedCount) throw new RequestError(404, 'User not found');
-    return privateJson({ success: true });
-  } catch (err) { return routeError(err); }
+    await User.updateOne({ _id: payload.userId }, { $pull: { watchlist: { id } } });
+
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+  }
 }

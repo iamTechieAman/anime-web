@@ -1,36 +1,50 @@
-import { NextResponse } from 'next/server';
-import { assertSameOrigin, clientAddress, isRateLimited, readBoundedBody, RequestError } from '@/lib/security';
+import { NextResponse } from "next/server";
+import axios from "axios";
 
-const maxBytes = 4 * 1024 * 1024;
-function reply(body: unknown, status = 200) {
-    return NextResponse.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
-}
 export async function POST(request: Request) {
-    try {
-        assertSameOrigin(request);
-        if (isRateLimited('voice:' + clientAddress(request), 8, 60_000)) return reply({ error: 'Rate limit exceeded', text: '' }, 429);
-        const contentType = request.headers.get('content-type') || '';
-        if (!contentType.startsWith('multipart/form-data;')) throw new RequestError(415, 'Expected audio form data');
-        const bytes = await readBoundedBody(request, maxBytes);
-        const form = await new Response(bytes.buffer as ArrayBuffer, { headers: { 'Content-Type': contentType } }).formData();
-        const file = form.get('file');
-        if (!(file instanceof File) || !file.size || file.size > maxBytes ||
-            !/^audio\/(webm|wav|x-wav|mpeg|mp4|ogg|x-m4a)(;.*)?$/i.test(file.type)) {
-            throw new RequestError(415, 'Unsupported or missing audio file');
-        }
-        const key = process.env.OPENAI_API_KEY;
-        if (!key) return reply({ error: 'Transcription unavailable; please search manually.', text: '' }, 503);
-        const upstream = new FormData();
-        upstream.append('file', file);
-        upstream.append('model', 'whisper-1');
-        const response = await fetch('https://api.openai.com/v1/audio/transcriptions', { method: 'POST', body: upstream,
-            headers: { Authorization: 'Bearer ' + key }, signal: AbortSignal.timeout(15_000), redirect: 'error' });
-        if (!response.ok) return reply({ error: 'Transcription unavailable', text: '' }, 502);
-        const result = await response.json();
-        if (typeof result.text !== 'string') return reply({ error: 'Invalid transcription response', text: '' }, 502);
-        return reply({ text: result.text.slice(0, 4096) });
-    } catch (err) {
-        if (err instanceof RequestError) return reply({ error: err.message, text: '' }, err.status);
-        return reply({ error: 'Failed to transcribe audio', text: '' }, 502);
+  try {
+    const formData = await request.formData();
+    const file = formData.get("file") as File;
+
+    if (!file) {
+      return NextResponse.json({ error: "No audio file provided" }, { status: 400 });
     }
+
+    const openAIKey = process.env.OPENAI_API_KEY;
+
+    if (!openAIKey) {
+      console.warn("[Transcribe API] OpenAI API Key is missing. Falling back to client-side input recovery.");
+      return NextResponse.json({ 
+        error: "transcription-key-missing",
+        message: "OpenAI API Key not configured. Please search manually.",
+        text: ""
+      }, { status: 200 }); // Return 200 so the client can handle the fallback status cleanly
+    }
+
+    // Call OpenAI Whisper API using axios
+    const apiFormData = new FormData();
+    apiFormData.append("file", file);
+    apiFormData.append("model", "whisper-1");
+    apiFormData.append("language", "en");
+
+    console.log("[Transcribe API] Sending audio to OpenAI Whisper...");
+    const whisperRes = await axios.post("https://api.openai.com/v1/audio/transcriptions", apiFormData, {
+      headers: {
+        Authorization: `Bearer ${openAIKey}`,
+        "Content-Type": "multipart/form-data",
+      },
+    });
+
+    const text = whisperRes.data?.text || "";
+    console.log("[Transcribe API] Whisper Result:", text);
+
+    return NextResponse.json({ text });
+  } catch (error: any) {
+    console.error("[Transcribe API] Exception caught:", error.message);
+    return NextResponse.json({ 
+      error: "transcription-failed", 
+      message: error.message || "Failed to transcribe audio",
+      text: ""
+    }, { status: 200 });
+  }
 }

@@ -1,8 +1,14 @@
 import { Suspense } from "react";
-import { publicMetadata } from "@/lib/seo/site";
+import { Metadata } from "next";
 import BrowseClient from "./BrowseClient";
 
-export const metadata = publicMetadata('/browse');
+export const metadata: Metadata = {
+    title: "Browse Content - Movies, Shows & Anime",
+    description: "Browse the complete collection of movies, TV shows, and anime on ToonPlayer. Use advanced filters to discover your next watch.",
+    alternates: {
+        canonical: "https://www.toonplayer.in/browse",
+    },
+};
 
 export default function BrowsePage() {
     return (

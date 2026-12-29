@@ -50,9 +50,9 @@ export const MovieCard = memo(function MovieCard({ item, type = "movie", isFeatu
     const title = item.title || item.name || "Untitled";
     const releaseDate = item.release_date || item.first_air_date;
     const isUpcoming = releaseDate ? new Date(releaseDate) > new Date() : false;
-    const year = String(releaseDate || item.year || "").slice(0, 4);
-    const rating = typeof item.vote_average === "number" && Number.isFinite(item.vote_average) && item.vote_average > 0 ? item.vote_average.toFixed(1) : null;
-    const isExplicitAnime = (item.media_type || item.type || type) === "anime" || item.provider === "anilist" || !!item.anilist_id || !!item.anilistId || String(item.id).startsWith("hi:") || String(item.id).startsWith("aw:") || String(item.id).startsWith("anikai:");
+    const year = (releaseDate || "").slice(0, 4);
+    const rating = item.vote_average && item.vote_average > 0 ? item.vote_average.toFixed(1) : null;
+    const isExplicitAnime = type === "anime" || item.type === "anime" || item.media_type === "anime" || !!item.anilistId || String(item.id).startsWith("hi:") || String(item.id).startsWith("aw:") || String(item.id).startsWith("anikai:");
     
     // Enforce reliable media type detection
     let routeType: "movie" | "tv" | "anime" = isExplicitAnime ? "anime" : detectMediaType({ ...item, media_type: item.media_type || type });
@@ -74,19 +74,20 @@ export const MovieCard = memo(function MovieCard({ item, type = "movie", isFeatu
 
     return (
         <div
-            className={`group relative w-full card-virtualized transition-all duration-[250ms] ease-apple opacity-100 translate-y-0 ${isFeatured ? 'col-span-1' : ''}`}
+            className={`group relative w-full card-virtualized transition-all duration-[250ms] ease-apple will-change-transform opacity-100 translate-y-0 ${isFeatured ? 'col-span-1' : ''}`}
         >
             <Link 
                 href={watchHref} 
                 scroll={false} 
                 className="block w-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent rounded-[18px]" 
                 draggable={false}
+                onClick={() => console.log(`[GlobalClickDebugger] 🖱️ CLICKED ID: ${item.id} - Type: ${routeType}`)}
             >
                 {/* === Poster Container === */}
                 <div className="relative w-full overflow-hidden rounded-[18px] bg-bg-elevated shadow-md group-hover:shadow-[var(--shadow-glow-primary)] transition-shadow duration-[250ms]" style={{ aspectRatio: '2/3' }}>
                     
                     {/* Shimmer skeleton while image loads — removed once loaded to save GPU cycles */}
-                    {posterSrc && !imgError && !isLoaded && <div className="absolute inset-0 shimmer-card" />}
+                    {!isLoaded && <div className="absolute inset-0 shimmer-card" />}
 
                     {/* Poster Image */}
                     {(posterSrc && !imgError) ? (
@@ -95,7 +96,7 @@ export const MovieCard = memo(function MovieCard({ item, type = "movie", isFeatu
                             alt={`${title} (${year})`}
                             fill
                             sizes="(max-width: 480px) 45vw, (max-width: 768px) 30vw, (max-width: 1024px) 20vw, 14vw"
-                            className={`object-cover transition-all duration-[250ms] ease-apple group-hover:scale-[1.02] relative z-[1] ${isLoaded ? 'opacity-100' : 'opacity-0'}`}
+                            className={`object-cover transition-all duration-[250ms] ease-apple group-hover:scale-[1.02] relative z-[1] will-change-transform ${isLoaded ? 'opacity-100' : 'opacity-0'}`} 
                             placeholder="blur"
                             blurDataURL="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzIiBoZWlnaHQ9IjQiPjxyZWN0IHdpZHRoPSIzIiBoZWlnaHQ9IjQiIGZpbGw9IiMxYTFhMWEiLz48L3N2Zz4="
                             onError={() => { setImgError(true); setIsLoaded(true); }}
@@ -117,7 +118,7 @@ export const MovieCard = memo(function MovieCard({ item, type = "movie", isFeatu
                                     {title}
                                 </span>
                             </div>
-                            <span className="text-[10px] font-semibold text-zinc-500">{year || "—"}</span>
+                            <span className="text-[10px] font-semibold text-zinc-500">{year || "HD"}</span>
                         </div>
                     )}
 
@@ -126,7 +127,7 @@ export const MovieCard = memo(function MovieCard({ item, type = "movie", isFeatu
 
                     {/* Play button overlay on hover */}
                     <div className="absolute inset-0 z-[3] flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200">
-                        <div className="w-11 h-11 rounded-full bg-white/95 shadow-2xl flex items-center justify-center transform scale-75 group-hover:scale-100 transition-transform duration-200" >
+                        <div className="w-11 h-11 rounded-full bg-white/95 shadow-2xl flex items-center justify-center transform scale-75 group-hover:scale-100 transition-transform duration-200 will-change-transform" >
                             <Play className="w-5 h-5 text-black fill-black ml-0.5" />
                         </div>
                     </div>
@@ -148,7 +149,9 @@ export const MovieCard = memo(function MovieCard({ item, type = "movie", isFeatu
                         <div className="flex flex-col items-end gap-1">
                             {isUpcoming ? (
                                 <span className="bg-yellow-500/90 text-black text-[8px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded">Soon</span>
-                            ) : null}
+                            ) : (
+                                <span className="bg-black/60 text-white text-[8px] font-bold px-1.5 py-0.5 rounded border border-white/10">HD</span>
+                            )}
                         </div>
                     </div>
 
@@ -201,7 +204,7 @@ export const MovieGrid = memo(function MovieGrid({ items, type = "movie" }: { it
     const isKidsMode = activeProfile?.isKids || false;
     const itemsList = Array.isArray(items) ? items : [];
     const filteredItems = isKidsMode ? itemsList.filter(item => item && isKidsFriendly(item)) : itemsList;
-    const validItems = filteredItems.filter(item => item && item.id && (item.title || item.name));
+    const validItems = filteredItems.filter(item => item && (item.poster_path || item.backdrop_path || item.image));
 
     return (
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7 gap-3 sm:gap-4 md:gap-5 w-full">
@@ -264,7 +267,7 @@ export const MovieRow = memo(function MovieRow({ items, type = "movie", title, i
 
     const itemsList = Array.isArray(items) ? items : [];
     const filteredItems = isKidsMode ? itemsList.filter(item => item && isKidsFriendly(item)) : itemsList;
-    const validItems = filteredItems.filter(item => item && item.id && (item.title || item.name));
+    const validItems = filteredItems.filter(item => item && (item.poster_path || item.backdrop_path || item.image));
 
     if (validItems.length === 0) return null;
 

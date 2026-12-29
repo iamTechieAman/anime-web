@@ -33,8 +33,6 @@ const GENRES = [
     { name: "Western", id: "37" }
 ];
 
-const ANIME_GENRE_IDS = new Set(["28","12","35","18","14","27","10402","9648","10749","878","53"]);
-
 const NETWORKS = [
     { name: "Netflix", id: "213", logo: "🔴" },
     { name: "Disney+", id: "2739", logo: "🔵" },
@@ -88,12 +86,11 @@ export default function BrowseClient() {
     const selectedGenre = useMemo(() => {
         if (!rawGenre) return "";
         const matched = GENRES.find(g => g.id === rawGenre || g.name.toLowerCase() === rawGenre.toLowerCase());
-        const id = matched ? matched.id : rawGenre;
-        return mediaType === "anime" && !ANIME_GENRE_IDS.has(id) ? "" : id;
-    }, [rawGenre, mediaType]);
-    const selectedNetwork = mediaType === "anime" ? "" : searchParams.get("network_id") || "";
+        return matched ? matched.id : rawGenre;
+    }, [rawGenre]);
+    const selectedNetwork = searchParams.get("network_id") || "";
     const selectedYear = searchParams.get("year") || "";
-    const selectedLanguage = mediaType === "anime" ? "" : searchParams.get("language") || "";
+    const selectedLanguage = searchParams.get("language") || "";
     const selectedCountry = searchParams.get("country") || "US";
     const selectedSort = searchParams.get("sort_by") || "popularity.desc";
     const selectedLetter = searchParams.get("letter") || "";
@@ -104,7 +101,7 @@ export default function BrowseClient() {
         searchParams.get("sort") === "trending" ||
         (selectedSort === "popularity.desc" && !selectedGenre && !selectedNetwork && !selectedYear && !selectedLetter && !rawType)
     );
-    const isNewest = selectedSort === "primary_release_date.desc";
+    const isUpcoming = selectedSort === "primary_release_date.desc";
 
     const currentGenreObj = useMemo(() => GENRES.find(g => g.id === selectedGenre), [selectedGenre]);
     const currentNetworkObj = useMemo(() => NETWORKS.find(n => n.id === selectedNetwork), [selectedNetwork]);
@@ -120,7 +117,12 @@ export default function BrowseClient() {
     const [showFilters, setShowFilters] = useState(false);
 
     const observerTarget = useRef<HTMLDivElement>(null);
-    const requestRef = useRef<AbortController | null>(null);
+    const isFetchingRef = useRef(false);
+    const pageRef = useRef(1);
+    const totalPagesRef = useRef(1);
+
+    pageRef.current = page;
+    totalPagesRef.current = totalPages;
 
     // Lock body scrolling when filter drawer is open & handle Escape key
     useEffect(() => {
@@ -152,10 +154,6 @@ export default function BrowseClient() {
         // Reset network filter if swapping media type
         if (key === "type") {
             params.delete("network_id");
-            params.delete("genre_id");
-            params.delete("genre");
-            params.delete("language");
-            params.delete("sort_by");
         }
         
         router.replace(`/browse?${params.toString()}`, { scroll: false });
@@ -170,11 +168,9 @@ export default function BrowseClient() {
 
     // Fetch catalog helper
     const fetchCatalog = useCallback(async (pageNum: number, isAppend: boolean) => {
-        if (isAppend && requestRef.current) return;
-        requestRef.current?.abort();
-        const controller = new AbortController();
-        requestRef.current = controller;
-        if (pageNum === 1) { setLoading(true); setLoadingMore(false); setItems([]); setTotalResults(0); }
+        if (isFetchingRef.current) return;
+        isFetchingRef.current = true;
+        if (pageNum === 1) setLoading(true);
         else setLoadingMore(true);
         setError(null);
 
@@ -189,20 +185,24 @@ export default function BrowseClient() {
             while (attempts < maxAttempts) {
                 const isAnime = mediaType === "anime";
                 const params = new URLSearchParams({
-                    media_type: mediaType,
+                    media_type: isAnime ? "tv" : mediaType,
                     sort_by: selectedSort,
                     page: String(currentPageNum),
                     watch_region: selectedCountry
                 });
 
-                if (selectedGenre) params.set("genre_id", selectedGenre);
+                if (isAnime) {
+                    params.set("genre_id", selectedGenre || "16");
+                    if (!selectedLanguage) params.set("with_original_language", "ja");
+                } else if (selectedGenre) {
+                    params.set("genre_id", selectedGenre);
+                }
                 if (selectedNetwork) params.set("network_id", selectedNetwork);
                 if (selectedYear) params.set("year", selectedYear);
                 if (selectedLanguage && !isAnime) params.set("with_original_language", selectedLanguage);
 
-                const res = await axios.get(`${isAnime ? "/api/anime/browse" : "/api/prime/discover"}?${params.toString()}`, { signal: controller.signal, timeout: 10000 });
-                if (controller.signal.aborted || requestRef.current !== controller) return;
-                let fetchedResults: MovieItem[] = Array.isArray(res.data.results) ? res.data.results.filter((row: MovieItem) => row && (row.media_type === mediaType || (row.media_type == null && row.type === mediaType))) : [];
+                const res = await axios.get(`/api/prime/discover?${params.toString()}`);
+                let fetchedResults: MovieItem[] = res.data.results || [];
                 currentTotalPages = res.data.total_pages || 1;
                 currentTotalResults = res.data.total_results || 0;
 
@@ -228,12 +228,10 @@ export default function BrowseClient() {
                     break;
                 }
 
-                attempts++;
-                if (attempts >= maxAttempts) break;
                 currentPageNum++;
+                attempts++;
             }
 
-            if (controller.signal.aborted || requestRef.current !== controller) return;
             setPage(currentPageNum);
             setTotalPages(currentTotalPages);
             setTotalResults(currentTotalResults || combinedResults.length);
@@ -264,15 +262,12 @@ export default function BrowseClient() {
                 setItems(deduplicated);
             }
         } catch (err: any) {
-            if (controller.signal.aborted || requestRef.current !== controller) return;
             console.error("Browse loading failed:", err);
             setError("Failed to load catalog content. Please check your connection and try again.");
         } finally {
-            if (requestRef.current === controller) {
-                requestRef.current = null;
-                setLoading(false);
-                setLoadingMore(false);
-            }
+            setLoading(false);
+            setLoadingMore(false);
+            isFetchingRef.current = false;
         }
     }, [mediaType, selectedGenre, selectedNetwork, selectedYear, selectedLanguage, selectedCountry, selectedSort, selectedLetter, isKidsMode]);
 
@@ -280,7 +275,6 @@ export default function BrowseClient() {
     useEffect(() => {
         setPage(1);
         fetchCatalog(1, false);
-        return () => { requestRef.current?.abort(); requestRef.current = null; };
     }, [mediaType, selectedGenre, selectedNetwork, selectedYear, selectedLanguage, selectedCountry, selectedSort, selectedLetter, isKidsMode, fetchCatalog]);
 
     const hasMore = page < totalPages;
@@ -291,10 +285,18 @@ export default function BrowseClient() {
 
         const observer = new IntersectionObserver(
             entries => {
-                if (entries[0].isIntersecting && !requestRef.current) {
-                    const nextPage = page + 1;
-                    if (nextPage <= totalPages) {
-                        fetchCatalog(nextPage, true);
+                if (entries[0].isIntersecting && !isFetchingRef.current) {
+                    const nextPage = pageRef.current + 1;
+                    if (nextPage <= totalPagesRef.current) {
+                        if (typeof window !== "undefined" && "requestIdleCallback" in window) {
+                            window.requestIdleCallback(() => {
+                                fetchCatalog(nextPage, true);
+                            });
+                        } else {
+                            setTimeout(() => {
+                                fetchCatalog(nextPage, true);
+                            }, 50);
+                        }
                     }
                 }
             },
@@ -311,34 +313,34 @@ export default function BrowseClient() {
             if (target) observer.unobserve(target);
             observer.disconnect();
         };
-    }, [hasMore, loading, loadingMore, error, fetchCatalog, page, totalPages]);
+    }, [hasMore, loading, loadingMore, error, fetchCatalog]);
 
     // Determine heading text and icon based on route intent
     let PageIcon = Compass;
     let pageTitlePrefix = "Browse";
     let pageTitleHighlight = `${mediaType === "anime" ? "Anime" : mediaType === "tv" ? "TV Series" : "Movies"} Catalog`;
-    let pageSubtitle = `Explore dynamic ${mediaType === "anime" ? "anime" : mediaType === "tv" ? "television series" : "movie"} collections with catalog information and refined filters.`;
+    let pageSubtitle = `Explore dynamic ${mediaType === "anime" ? "anime" : mediaType === "tv" ? "television series" : "movie"} collections with high-speed streaming and refined filters.`;
 
     if (isTrending) {
         PageIcon = TrendingUp;
         pageTitlePrefix = "Trending";
         pageTitleHighlight = "Now";
         pageSubtitle = "Discover the most popular movies, television series, and anime trending right now.";
-    } else if (isNewest) {
+    } else if (isUpcoming) {
         PageIcon = Calendar;
-        pageTitlePrefix = "Newest";
+        pageTitlePrefix = "Upcoming";
         pageTitleHighlight = "Releases";
-        pageSubtitle = "Explore catalog titles sorted by latest release date.";
+        pageSubtitle = "Anticipated new titles, premiere schedules, and future broadcast dates.";
     } else if (currentGenreObj) {
         PageIcon = SlidersHorizontal;
         pageTitlePrefix = currentGenreObj.name;
         pageTitleHighlight = "Catalog";
-        pageSubtitle = `Top rated and popular ${currentGenreObj.name.toLowerCase()} catalog titles.`;
+        pageSubtitle = `Top rated and popular ${currentGenreObj.name.toLowerCase()} titles available for streaming.`;
     } else if (currentNetworkObj) {
         PageIcon = Tv;
         pageTitlePrefix = currentNetworkObj.name;
         pageTitleHighlight = "Collection";
-        pageSubtitle = `Explore catalog-reported titles associated with ${currentNetworkObj.name}.`;
+        pageSubtitle = `Stream the highest rated and newly released content on ${currentNetworkObj.name}.`;
     } else if (selectedLetter) {
         PageIcon = Compass;
         pageTitlePrefix = `Letter "${selectedLetter.toUpperCase()}"`;
@@ -358,7 +360,7 @@ export default function BrowseClient() {
                 <div className="sticky top-[72px] z-30 bg-bg-main/95 backdrop-blur-md py-4 border-b border-white/5">
                     <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
                         <div>
-                            <h1 className="text-2xl sm:text-3xl md:text-5xl font-black text-white flex flex-wrap items-center gap-2">
+                            <h1 className="text-3xl md:text-5xl font-black text-white flex items-center gap-3">
                                 <PageIcon className="w-8 h-8 text-accent shrink-0 animate-pulse" />
                                 <span>{pageTitlePrefix}</span> <span className="bg-gradient-to-r from-accent to-accent-secondary bg-clip-text text-transparent">{pageTitleHighlight}</span>
                             </h1>
@@ -368,7 +370,7 @@ export default function BrowseClient() {
                         </div>
 
                         <div className="flex items-center gap-3 flex-wrap">
-                            <div className="bg-[#12131A] border border-white/5 p-1 rounded-xl flex flex-wrap gap-1">
+                            <div className="bg-[#12131A] border border-white/5 p-1 rounded-xl flex gap-1">
                                 <button
                                     onClick={() => setFilterParam("type", "movie")}
                                     className={`px-4 sm:px-6 py-2.5 rounded-xl text-xs font-black uppercase tracking-widest transition-all cursor-pointer ${
@@ -549,7 +551,7 @@ export default function BrowseClient() {
                                             >
                                                 All Years
                                             </button>
-                                            {Array.from({ length: 27 }, (_, i) => String(new Date().getFullYear() - i)).map(yr => (
+                                            {Array.from({ length: 27 }, (_, i) => String(2026 - i)).map(yr => (
                                                 <button
                                                     key={yr}
                                                     onClick={() => setFilterParam("year", selectedYear === yr ? "" : yr)}
@@ -569,7 +571,7 @@ export default function BrowseClient() {
                                     <div className="space-y-3">
                                         <span className="text-[10px] font-black uppercase tracking-widest text-zinc-500">Filter by Genre</span>
                                         <div className="flex flex-wrap gap-2">
-                                            {GENRES.filter(g => mediaType !== "anime" || ANIME_GENRE_IDS.has(g.id)).map(g => (
+                                            {GENRES.map(g => (
                                                 <button
                                                     key={g.id}
                                                     onClick={() => setFilterParam("genre_id", selectedGenre === g.id ? "" : g.id)}
@@ -585,8 +587,7 @@ export default function BrowseClient() {
                                         </div>
                                     </div>
 
-                                    {/* Language, region and provider filters are TMDB-only. */}
-                                    {mediaType !== "anime" && <>
+                                    {/* Language selector */}
                                     <div className="space-y-3">
                                         <span className="text-[10px] font-black uppercase tracking-widest text-zinc-500 flex items-center gap-1">
                                             <Globe className="w-3 h-3 text-accent" /> Original Language
@@ -663,7 +664,6 @@ export default function BrowseClient() {
                                         </div>
                                     </div>
 
-                                    </>}
                                     {/* Alphabet selector */}
                                     <div className="space-y-3">
                                         <span className="text-[10px] font-black uppercase tracking-widest text-zinc-500">Titles Starting With</span>
@@ -816,7 +816,7 @@ export default function BrowseClient() {
                         </div>
                     </div>
                 ) : (
-                    <div className="tp-skeleton-handoff flex-1 flex flex-col justify-between">
+                    <div className="flex-1 flex flex-col justify-between">
                         {/* Consistent, responsive poster grid */}
                         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7 gap-3 sm:gap-4 md:gap-5 w-full">
                             {items.map((item) => (

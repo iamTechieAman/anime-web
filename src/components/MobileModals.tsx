@@ -9,9 +9,9 @@ import axios from "axios";
 import Fuse from "fuse.js";
 import { useDebounce } from "@/hooks/useDebounce";
 import { useVoiceSearch } from "@/hooks/useVoiceSearch";
-import { useUser, useClerk, useAuthConfigured } from "@/context/OptionalAuth";
+import { useUser, useClerk } from "@clerk/nextjs";
 import { useUserStore } from "@/store/userStore";
-
+import { isClerkConfigured } from "@/lib/clerkConfig";
 import toast from "react-hot-toast";
 import { LogIn, LogOut, User as UserIcon } from "lucide-react";
 
@@ -34,13 +34,12 @@ export default function MobileModals() {
 
     const { user, isLoaded: userLoaded, isSignedIn } = useUser();
     const { openSignIn, signOut } = useClerk();
-  const authConfigured = useAuthConfigured();
     const { profiles, activeProfileId, setActiveProfile } = useUserStore();
     const activeProfile = profiles.find(p => p.id === activeProfileId) || profiles.find(p => p.id === 'profile-guest') || profiles[0];
 
     const handleMobileLogin = () => {
         setMenuOpen(false);
-        if (!authConfigured) {
+        if (!isClerkConfigured()) {
             toast("Account login is currently unavailable in this environment. You can continue browsing as a guest.", {
                 icon: "ℹ️",
                 duration: 5000,
@@ -69,7 +68,7 @@ export default function MobileModals() {
         } catch (_) {}
         try {
             if (typeof signOut === 'function') {
-                if (signOut) await signOut();
+                await signOut();
             }
         } catch (e) {
             console.warn('[MobileModals] Clerk signOut error:', e);

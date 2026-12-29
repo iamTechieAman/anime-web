@@ -42,7 +42,6 @@ export interface UserSettings {
 
 interface UserState {
   profiles: Profile[];
-  profileOwner: string | null;
   activeProfileId: string | null;
   history: Record<string, WatchHistoryItem[]>; // Keyed by profileId
   watchlist: Record<string, any[]>; // Keyed by profileId
@@ -96,7 +95,7 @@ const defaultSettings: UserSettings = {
   subtitleLanguage: 'en',
 };
 
-export const defaultProfiles: Profile[] = [
+const defaultProfiles: Profile[] = [
   { id: 'profile-adult', name: 'Main', avatar: getAvatarUrl('Main', 'red'), type: 'adult', isKids: false, theme: 'red' },
   { id: 'profile-kids', name: 'Kids', avatar: getAvatarUrl('Kids', 'green'), type: 'kids', isKids: true, theme: 'green' },
   { id: 'profile-guest', name: 'Guest', avatar: getAvatarUrl('Guest', 'purple'), type: 'guest', isKids: false, theme: 'purple' }
@@ -177,7 +176,6 @@ export const useUserStore = create<UserState>()(
   persist(
     (set) => ({
       profiles: defaultProfiles,
-      profileOwner: null,
       activeProfileId: 'profile-guest',
       history: {},
       watchlist: {},
@@ -187,7 +185,7 @@ export const useUserStore = create<UserState>()(
         const avatar = profile.avatar
           ? profile.avatar 
           : getRandomBitmojiUrl(profile.name);
-        const newId = `profile-${state.profileOwner || "guest"}:local:${crypto.randomUUID()}`;
+        const newId = `profile-${Date.now()}`;
         const newProfile: Profile = { ...profile, avatar, id: newId };
         return {
           profiles: [...state.profiles.filter(p => p.id !== newId), newProfile]

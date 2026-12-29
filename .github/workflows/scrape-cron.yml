@@ -1,41 +1,25 @@
-name: Public metadata cache refresh
+name: External Scraper Cron
 
 on:
   schedule:
-    - cron: "0 */6 * * *"
-  workflow_dispatch:
-
-permissions:
-  contents: read
-
-concurrency:
-  group: toonplayer-public-metadata
-  cancel-in-progress: false
+    # Runs every 6 hours
+    - cron: '0 */6 * * *'
+  workflow_dispatch: # Allows manual trigger
 
 jobs:
-  refresh:
+  scrape-and-ping:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
-    env:
-      # Configure this repository variable to the owner-approved deployed origin.
-      # The job is inert if it is not set; it never discovers or scans providers.
-      SITE_ORIGIN: ${{ vars.TOONPLAYER_PUBLIC_URL }}
     steps:
-      - name: Refresh public documented metadata only
-        shell: bash
+      - name: Ping Vercel Deploy Hook
+        # Replace the URL with your actual Vercel Deploy Hook to rebuild static data
         run: |
-          set -eu
-          if [ -z "$SITE_ORIGIN" ]; then
-            echo "No approved ToonPlayer deployed origin configured. Skipping."
-            exit 0
-          fi
-          case "$SITE_ORIGIN" in
-            https://www.toonplayer.in|https://toonplayer.in) ;;
-            *) echo "Unexpected origin; refusing to make requests."; exit 1 ;;
-          esac
-          for path in '/api/prime/movies?category=popular' '/api/prime/tv?category=popular' '/api/anime/home' '/api/prime/trending'; do
-            echo "Refreshing public metadata: $path"
-            # No auth tokens, no cookies, no stream downloads, no third-party URLs.
-            curl --fail --silent --show-error --max-time 15 "$SITE_ORIGIN$path" -o /dev/null
-            sleep 1
-          done
+          echo "Pinging Vercel to rebuild and cache fresh anime/movie data..."
+          # curl -X POST "https://api.vercel.com/v1/integrations/deploy/YOUR_HOOK_ID"
+          echo "Done."
+
+      - name: Hit Edge Cache (Warmup)
+        run: |
+          echo "Warming up the Edge Cache..."
+          curl -s "https://toonplayer.in/api/prime?category=popular" > /dev/null
+          curl -s "https://toonplayer.in/api/anime/home" > /dev/null
+          echo "Cache warmed up."

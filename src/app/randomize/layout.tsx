@@ -1,6 +1,9 @@
-import { privateMetadata } from "@/lib/seo/site";
+import { Metadata } from "next";
 
-export const metadata = privateMetadata('Randomize', 'Random title selection.');
+export const metadata: Metadata = {
+    title: "Randomize | ToonPlayer",
+    description: "ToonPlayer - Randomize page.",
+};
 
 export default function Layout({ children }: { children: React.ReactNode }) {
     return <>{children}</>;

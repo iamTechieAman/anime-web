@@ -39,8 +39,6 @@ export interface UnifiedCatalogItem {
     hasSub?: boolean;
     hasDub?: boolean;
     popularity?: number;
-    genres?: string[];
-    genre_ids?: number[];
 }
 
 /**
@@ -61,8 +59,8 @@ export function cleanBaseTitle(title: string): string {
  */
 export function normalizeSearchKey(title: string): string {
     return cleanBaseTitle(title)
-        .normalize('NFKC').toLowerCase()
-        .replace(/[^\p{L}\p{N}\p{M}\s]/gu, ' ')
+        .toLowerCase()
+        .replace(/[^\w\s]/g, '')
         .replace(/\s+/g, ' ')
         .trim();
 }
@@ -111,30 +109,36 @@ export function isConfidentMatch(a: UnifiedCatalogItem, b: UnifiedCatalogItem): 
     // RULE 1: Never match items of different media types
     if (a.type !== b.type) return false;
 
-    // A disagreement in any shared authoritative namespace is a collision,
-    // not a fuzzy duplicate (same-name remakes and series are common).
-    const idFields = ['tmdb_id','imdb_id','anilist_id','mal_id'] as const;
-    let verified = false;
-    for (const field of idFields) {
-        if (a[field] == null || b[field] == null) continue;
-        if (String(a[field]).toLowerCase() !== String(b[field]).toLowerCase()) return false;
-        verified = true;
-    }
-    if (verified || a.canonicalId === b.canonicalId) return true;
-    if (a.provider === b.provider) return false;
-    const keyA = normalizeSearchKey(a.title), keyB = normalizeSearchKey(b.title);
-    if (!keyA || keyA !== keyB || !a.year || !b.year) return false;
-    // Without comparable IDs, same title/year from distinct providers can
-    // still be ambiguous; also require an exact, nonempty format.
-    return String(a.year).slice(0,4) === String(b.year).slice(0,4)
-        && Boolean(a.format) && a.format === b.format;
+    // RULE 2: Match by verified external identifiers (Highest Confidence)
+    if (a.tmdb_id && b.tmdb_id && a.tmdb_id === b.tmdb_id) return true;
+    if (a.imdb_id && b.imdb_id && a.imdb_id.toLowerCase() === b.imdb_id.toLowerCase()) return true;
+    if (a.anilist_id && b.anilist_id && a.anilist_id === b.anilist_id) return true;
+    if (a.mal_id && b.mal_id && a.mal_id === b.mal_id) return true;
 
+    // RULE 3: Cautious Title + Year match only when external identifiers are missing
+    const keyA = normalizeSearchKey(a.title);
+    const keyB = normalizeSearchKey(b.title);
+    if (!keyA || !keyB || keyA !== keyB) return false;
+
+    // If years are present, they must match within 1 year (accounting for regional releases)
+    if (a.year && b.year) {
+        const yA = parseInt(String(a.year).slice(0, 4), 10);
+        const yB = parseInt(String(b.year).slice(0, 4), 10);
+        if (!isNaN(yA) && !isNaN(yB) && Math.abs(yA - yB) <= 1) {
+            return true;
+        }
+        return false;
+    }
+
+    // Exact title match with no conflicting years
+    return true;
 }
 
 /**
  * Merges two matching records, preserving richer metadata and aggregating language variants.
  */
 export function mergeCatalogItems(primary: UnifiedCatalogItem, incoming: UnifiedCatalogItem): UnifiedCatalogItem {
+    const variant = detectLanguageVariant(incoming.title);
 
     // Prefer authoritative title (avoid raw numeric strings or scraper tags)
     let bestTitle = primary.title;
@@ -164,8 +168,8 @@ export function mergeCatalogItems(primary: UnifiedCatalogItem, incoming: Unified
         imdb_id: primary.imdb_id || incoming.imdb_id || null,
         anilist_id: primary.anilist_id || incoming.anilist_id || null,
         mal_id: primary.mal_id || incoming.mal_id || null,
-        hasSub: primary.hasSub || incoming.hasSub || false,
-        hasDub: primary.hasDub || incoming.hasDub || false,
+        hasSub: primary.hasSub || variant.isSub || incoming.hasSub || false,
+        hasDub: primary.hasDub || variant.isDub || incoming.hasDub || false,
     };
 }
 
@@ -178,11 +182,12 @@ export function deduplicateCatalogItems(items: UnifiedCatalogItem[]): UnifiedCat
     for (const item of items) {
         if (!item || !item.title) continue;
 
+        const lang = detectLanguageVariant(item.title);
         const normalizedItem: UnifiedCatalogItem = {
             ...item,
             title: cleanBaseTitle(item.title),
-            hasSub: item.hasSub ?? false,
-            hasDub: item.hasDub ?? false,
+            hasSub: item.hasSub ?? lang.isSub,
+            hasDub: item.hasDub ?? lang.isDub,
         };
 
         // Find existing match

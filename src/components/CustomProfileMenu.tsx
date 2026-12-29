@@ -6,12 +6,12 @@ import { motion, AnimatePresence } from "framer-motion";
 import { User, Bookmark, Clock, LogOut, Settings } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
-import { useUser, useClerk, useAuthConfigured } from "@/context/OptionalAuth";
+import { useUser, useClerk } from "@clerk/nextjs";
 import { useRouter } from "next/navigation";
 import { useMobileUI } from "@/context/MobileUIContext";
 import UserAvatar from "./UserAvatar";
 import { useUserStore } from "@/store/userStore";
-
+import { isClerkConfigured } from "@/lib/clerkConfig";
 import toast from "react-hot-toast";
 
 interface CustomProfileMenuProps {
@@ -21,7 +21,6 @@ interface CustomProfileMenuProps {
 export default function CustomProfileMenu({ buttonClassName = "" }: CustomProfileMenuProps) {
   const { user } = useUser();
   const { signOut, openSignIn } = useClerk();
-  const authConfigured = useAuthConfigured();
   const router = useRouter();
   const { setShowProfileSettings } = useMobileUI();
 
@@ -49,7 +48,7 @@ export default function CustomProfileMenu({ buttonClassName = "" }: CustomProfil
     } catch (_) {}
     try {
       if (typeof signOut === 'function') {
-        if (signOut) await signOut();
+        await signOut();
       }
     } catch (e) {
       console.warn('[ProfileMenu] Clerk signOut error:', e);
@@ -67,7 +66,7 @@ export default function CustomProfileMenu({ buttonClassName = "" }: CustomProfil
 
   const handleSignIn = () => {
     setIsOpen(false);
-    if (!authConfigured) {
+    if (!isClerkConfigured()) {
       toast("Account login is currently unavailable in this environment. You can continue browsing as a guest.", {
         icon: "ℹ️",
         duration: 5000,

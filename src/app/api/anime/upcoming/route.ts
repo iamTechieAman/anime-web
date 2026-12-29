@@ -1,2 +1,32 @@
-import { animeListRoute } from '@/lib/catalog/metadata';
-export async function GET(request:Request) { return animeListRoute(request,'upcoming'); }
+import { NextResponse } from "next/server";
+import { getProvider, type ProviderName } from "@/lib/providers";
+
+export const revalidate = 3600;
+
+export async function GET(request: Request) {
+    const { searchParams } = new URL(request.url);
+    const providerName = (searchParams.get("provider") as ProviderName) || "hianime";
+
+    try {
+        const animeProvider = getProvider(providerName);
+
+        if (!animeProvider.getUpcoming) {
+            return NextResponse.json({ error: "Provider does not support getUpcoming" }, { status: 400 });
+        }
+
+        const results: any[] = await animeProvider.getUpcoming();
+
+        const shows = results.map((result: any) => ({
+            _id: result.id,
+            name: result.title,
+            thumbnail: result.image,
+            availableEpisodes: result.subOrDub,
+            provider: result.provider || providerName,
+            __typename: "Show"
+        }));
+
+        return NextResponse.json({ shows });
+    } catch (error: any) {
+        return NextResponse.json({ error: error.message }, { status: 500 });
+    }
+}

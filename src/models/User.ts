@@ -16,7 +16,6 @@ export interface IWatchHistoryItem {
   poster: string;
   episodeId?: string;
   episodeNumber?: number;
-  season?: number;
   currentTime: number;
   duration: number;
   updatedAt: number;
@@ -35,7 +34,6 @@ export interface IUser extends Document {
   name: string;
   email: string;
   password?: string;
-  clerkId?: string;
   avatar?: string;
   role: string;
   history: IWatchHistoryItem[];
@@ -50,10 +48,9 @@ const WatchHistorySchema = new mongoose.Schema<IWatchHistoryItem>({
   showId: { type: String, required: true },
   type: { type: String, enum: ['anime', 'movie', 'tv'], required: true },
   title: { type: String, required: true },
-  poster: { type: String, default: '' },
+  poster: { type: String, required: true },
   episodeId: { type: String },
   episodeNumber: { type: Number },
-  season: { type: Number },
   currentTime: { type: Number, required: true, default: 0 },
   duration: { type: Number, required: true, default: 0 },
   updatedAt: { type: Number, required: true, default: Date.now },
@@ -64,7 +61,7 @@ const WatchlistSchema = new mongoose.Schema<IWatchlistItem>({
   showId: { type: String, required: true },
   type: { type: String, enum: ['anime', 'movie', 'tv'], required: true },
   title: { type: String, required: true },
-  poster: { type: String, default: '' },
+  poster: { type: String, required: true },
   addedAt: { type: Number, required: true, default: Date.now },
 });
 
@@ -79,8 +76,7 @@ const PushSubscriptionSchema = new mongoose.Schema<IPushSubscription>({
 const UserSchema = new mongoose.Schema<IUser>({
   name: { type: String, required: true },
   email: { type: String, required: true, unique: true, lowercase: true, trim: true },
-  password: { type: String, select: false },
-  clerkId: { type: String, unique: true, sparse: true, immutable: true },
+  password: { type: String },
   avatar: { type: String },
   role: { type: String, default: 'user' },
   history: [WatchHistorySchema],

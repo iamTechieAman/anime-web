@@ -1,11 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { User, Bell, Clock, Bookmark, LogOut, Settings, BellRing } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import toast from "react-hot-toast";
-import { useUser, useClerk } from "@/context/OptionalAuth";
+import { useUser, useClerk } from "@clerk/nextjs";
 import { useWatch } from "@/context/WatchContext";
 import UserAvatar from "@/components/UserAvatar";
 
@@ -14,6 +14,13 @@ export default function ProfilePage() {
     const { signOut } = useClerk();
     const { history, watchlist } = useWatch();
     const [pushEnabled, setPushEnabled] = useState(false);
+
+    useEffect(() => {
+        // Check if browser has push permission
+        if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "granted") {
+            setPushEnabled(true);
+        }
+    }, []);
 
     const urlBase64ToUint8Array = (base64String: string) => {
         const padding = '='.repeat((4 - base64String.length % 4) % 4);
@@ -44,30 +51,24 @@ export default function ProfilePage() {
             }
 
             const registration = await navigator.serviceWorker.register('/sw.js');
-            const vapidPublicKey = process.env.NEXT_PUBLIC_VAPID_KEY;
-            if (!vapidPublicKey) throw new Error('Push notifications are not configured');
+            const vapidPublicKey = process.env.NEXT_PUBLIC_VAPID_KEY || 'BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuB2A8p8C8iE0mFz2v1D1qXz9s';
             const convertedVapidKey = urlBase64ToUint8Array(vapidPublicKey);
 
-            const existing = await registration.pushManager.getSubscription();
-            const subscription = existing || await registration.pushManager.subscribe({
+            const subscription = await registration.pushManager.subscribe({
                 userVisibleOnly: true,
                 applicationServerKey: convertedVapidKey
             });
 
-            const res = await fetch('/api/subscribe', {
+            await fetch('/api/subscribe', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(subscription)
             });
 
-            if (!res.ok || !(await res.json()).success) {
-                if (!existing) await subscription.unsubscribe().catch(() => {});
-                throw new Error('Subscription could not be stored');
-            }
             setPushEnabled(true);
             toast.success("Push notifications enabled!");
         } catch (error) {
-            // No subscription tokens or user data in browser logs.
+            console.error(error);
             toast.error("Failed to enable notifications.");
         }
     };
@@ -76,13 +77,13 @@ export default function ProfilePage() {
         try {
             await fetch('/api/auth/logout', { method: 'POST' });
         } catch (_) {}
-        if (signOut) await signOut();
+        await signOut();
         localStorage.clear();
         window.location.href = "/";
     };
 
     if (!isLoaded) return <div className="min-h-dvh flex items-center justify-center text-white">Loading...</div>;
-    if (!user) return <section className="max-w-xl mx-auto p-6 space-y-4"><h1 className="text-2xl font-bold">Guest profile</h1><p className="text-zinc-300">Your local watchlist and preferences are available without signing in.</p><Link className="inline-block rounded-lg px-4 py-2 bg-accent text-white" href="/settings">Manage local profile</Link><Link className="block text-zinc-300 underline" href="/login">Sign in when available</Link></section>;
+    if (!user) return null;
 
     const displayName = user.fullName || user.username || user.primaryEmailAddress?.emailAddress.split('@')[0] || "ToonPlayer User";
     const displayEmail = user.primaryEmailAddress?.emailAddress || "clerk-auth-user@toonplayer.in";

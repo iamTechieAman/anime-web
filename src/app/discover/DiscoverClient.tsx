@@ -60,7 +60,54 @@ export default function DiscoverClient() {
     const [history, setHistory] = useState<string[]>([]);
     const [selectedMood, setSelectedMood] = useState<string | null>(null);
     const [isQuerying, setIsQuerying] = useState(false);
+    const intervalRef = useRef<NodeJS.Timeout | null>(null);
     const chatEndRef = useRef<HTMLDivElement>(null);
+
+    // Voice search integration
+    const {
+        isListening,
+        recordingFallbackActive,
+        isTranscribing,
+        errorMsg,
+        startListening,
+        stopListening
+    } = useVoiceSearch((text) => {
+        if (text && text.trim()) {
+            setInput(text);
+            handleNewSearch(text);
+        }
+    });
+
+    const [isVoiceSupported, setIsVoiceSupported] = useState(false);
+
+    useEffect(() => {
+        setIsVoiceSupported(
+            typeof window !== "undefined" && (
+                "SpeechRecognition" in window || 
+                "webkitSpeechRecognition" in window || 
+                Boolean(navigator?.mediaDevices?.getUserMedia)
+            )
+        );
+    }, []);
+
+    const toggleVoice = () => {
+        if (!isVoiceSupported) {
+            toast.error("Voice input is not supported in this browser.", { id: "voice-unsupported" });
+            return;
+        }
+        if (isListening) {
+            stopListening();
+        } else {
+            startListening();
+        }
+    };
+
+    // Cleanup interval on unmount
+    useEffect(() => {
+        return () => {
+            if (intervalRef.current) clearInterval(intervalRef.current);
+        };
+    }, []);
 
     // Placeholder Typing Effect
     const [placeholderText, setPlaceholderText] = useState("");
@@ -134,7 +181,7 @@ export default function DiscoverClient() {
         scrollToBottom();
     }, [messages.length]);
 
-    // Request catalog recommendations
+    // Perform AI search recommendation
     const handleNewSearch = useCallback(async (queryText: string) => {
         const trimmed = queryText.trim();
         if (!trimmed || isQuerying) return;
@@ -154,12 +201,28 @@ export default function DiscoverClient() {
             role: "assistant",
             content: "",
             loading: true,
-            loadingProgressText: "Querying metadata catalogs..."
+            loadingProgressText: "Analyzing search intent..."
         };
 
         setMessages(prev => [...prev, userMessage, assistantMessage]);
         savePromptToHistory(trimmed);
         setTimeout(scrollToBottom, 50);
+
+        const progressSteps = [
+            "Analyzing search intent...",
+            "Retrieving catalog mappings...",
+            "Querying streaming databases...",
+            "Formatting recommendations..."
+        ];
+
+        let stepIdx = 0;
+        if (intervalRef.current) clearInterval(intervalRef.current);
+        intervalRef.current = setInterval(() => {
+            stepIdx = (stepIdx + 1) % progressSteps.length;
+            setMessages(prev => prev.map(m => 
+                m.id === assistantMsgId ? { ...m, loadingProgressText: progressSteps[stepIdx] } : m
+            ));
+        }, 800);
 
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 12000);
@@ -170,6 +233,7 @@ export default function DiscoverClient() {
                 signal: controller.signal
             });
             clearTimeout(timeoutId);
+            if (intervalRef.current) clearInterval(intervalRef.current);
 
             // If backend returned an error in payload
             if (res.data?.error && (!res.data?.results || res.data.results.length === 0)) {
@@ -189,7 +253,7 @@ export default function DiscoverClient() {
                 return;
             }
 
-            const searchResults = Array.isArray(res.data.results) ? res.data.results : [];
+            const searchResults = res.data.results || [];
 
             setMessages(prev => prev.map(m => {
                 if (m.id === assistantMsgId) {
@@ -197,7 +261,7 @@ export default function DiscoverClient() {
                         ...m,
                         loading: false,
                         content: searchResults.length > 0 
-                            ? `Here are the catalog matches for "${trimmed}":`
+                            ? `Here are the top recommendations discovered for "${trimmed}":`
                             : `No matching titles found for "${trimmed}". Try exploring broader keywords or different themes.`,
                         results: searchResults
                     };
@@ -211,7 +275,8 @@ export default function DiscoverClient() {
             setTimeout(scrollToBottom, 150);
         } catch (err: any) {
             clearTimeout(timeoutId);
-            console.error("Catalog search failed:", err);
+            if (intervalRef.current) clearInterval(intervalRef.current);
+            console.error("AI Discover search failed:", err);
 
             const isTimeout = err.name === "AbortError" || axios.isCancel(err);
             const errorDesc = isTimeout
@@ -236,45 +301,6 @@ export default function DiscoverClient() {
             setIsQuerying(false);
         }
     }, [isQuerying]);
-
-    // Voice search integration
-    const {
-        isListening,
-        recordingFallbackActive,
-        isTranscribing,
-        errorMsg,
-        startListening,
-        stopListening
-    } = useVoiceSearch((text) => {
-        if (text && text.trim()) {
-            setInput(text);
-            handleNewSearch(text);
-        }
-    });
-
-    const [isVoiceSupported, setIsVoiceSupported] = useState(false);
-
-    useEffect(() => {
-        setIsVoiceSupported(
-            typeof window !== "undefined" && (
-                "SpeechRecognition" in window ||
-                "webkitSpeechRecognition" in window ||
-                Boolean(navigator?.mediaDevices?.getUserMedia)
-            )
-        );
-    }, []);
-
-    const toggleVoice = () => {
-        if (!isVoiceSupported) {
-            toast.error("Voice input is not supported in this browser.", { id: "voice-unsupported" });
-            return;
-        }
-        if (isListening) {
-            stopListening();
-        } else {
-            startListening();
-        }
-    };
 
     // Initial prompt from URL deep link
     useEffect(() => {
@@ -333,7 +359,7 @@ export default function DiscoverClient() {
                         <div>
                             <div className="flex items-center gap-2">
                                 <h1 className="text-xl sm:text-2xl font-black text-white tracking-tight font-sora">
-                                    Catalog Discovery
+                                    AI Discovery
                                 </h1>
                                 <span className="text-[10px] bg-pink-500/15 text-pink-400 px-2 py-0.5 rounded-full border border-pink-500/30 uppercase tracking-widest font-black font-mono">
                                     Console
@@ -370,7 +396,7 @@ export default function DiscoverClient() {
                                     What are you in the <span className="bg-clip-text text-transparent bg-gradient-to-r from-pink-500 to-purple-400">mood to stream?</span>
                                 </h2>
                                 <p className="text-zinc-400 font-medium text-sm sm:text-base max-w-xl mx-auto leading-relaxed">
-                                    Describe your ideal watch — genres, themes, visual aesthetics, or storylines. ToonPlayer searches metadata catalogs by keywords and genres.
+                                    Describe your ideal watch — genres, themes, visual aesthetics, or storylines. ToonPlayer AI searches our indexed catalog to find matches.
                                 </p>
                             </div>
 
@@ -426,7 +452,7 @@ export default function DiscoverClient() {
 
                                             <button 
                                                 type="submit"
-                                                disabled={!input.trim() || isQuerying} data-tp-progress aria-busy={isQuerying}
+                                                disabled={!input.trim() || isQuerying}
                                                 className="w-10 h-10 rounded-xl bg-gradient-to-r from-pink-600 to-pink-500 hover:from-pink-500 hover:to-pink-400 disabled:opacity-30 disabled:hover:from-pink-600 disabled:hover:to-pink-500 text-white transition-all flex items-center justify-center cursor-pointer disabled:cursor-not-allowed shadow-md shadow-pink-600/20 active:scale-95 outline-none focus-visible:ring-2 focus-visible:ring-white"
                                                 aria-label="Submit search"
                                             >
@@ -557,7 +583,7 @@ export default function DiscoverClient() {
                                                     <div className="w-6 h-6 rounded-full bg-pink-500/10 border border-pink-500/20 flex items-center justify-center text-[10px] font-bold text-pink-400">
                                                         <Sparkles className="w-3.5 h-3.5" />
                                                     </div>
-                                                    <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">Catalog matches</span>
+                                                    <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">ToonPlayer AI Recommendation</span>
                                                 </div>
                                                 
                                                 {msg.loading ? (
@@ -686,7 +712,7 @@ export default function DiscoverClient() {
 
                                                 <button 
                                                     type="submit"
-                                                    disabled={!input.trim() || isQuerying} data-tp-progress aria-busy={isQuerying}
+                                                    disabled={!input.trim() || isQuerying}
                                                     className="w-9 h-9 rounded-xl bg-gradient-to-r from-pink-600 to-pink-500 hover:from-pink-500 hover:to-pink-400 disabled:opacity-30 text-white transition-all flex items-center justify-center cursor-pointer disabled:cursor-not-allowed shadow-md shadow-pink-600/20 active:scale-95"
                                                     aria-label="Send query"
                                                 >

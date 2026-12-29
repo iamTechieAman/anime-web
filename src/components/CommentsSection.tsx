@@ -11,7 +11,7 @@ import { formatDistanceToNow } from "date-fns";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import Image from "next/image";
-import { useUser } from "@/context/OptionalAuth";
+import { useUser } from "@clerk/nextjs";
 import { useUserStore } from "@/store/userStore";
 import UserAvatar from "./UserAvatar";
 import { isSafeLinkUrl } from "@/lib/sanitizer";

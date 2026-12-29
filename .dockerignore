@@ -5,11 +5,3 @@ npm-debug.log
 README.md
 .next
 .git
-
-.env
-.env.*
-!.env.example
-.clerk
-coverage
-*.pem
-*.key

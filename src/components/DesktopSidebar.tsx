@@ -80,7 +80,7 @@ export default function DesktopSidebar() {
         { name: "Home", href: "/", icon: Home, tooltip: "Go to Home" },
         { name: "Browse", href: "/browse", icon: Compass, tooltip: "Explore Catalog" },
         { name: "Genres", href: "/genres", icon: LayoutGrid, tooltip: "View Genres" },
-        { name: "Catalog Discovery", href: "/discover", icon: Sparkles, tooltip: "Catalog search", isAI: true },
+        { name: "AI Discovery", href: "/discover", icon: Sparkles, tooltip: "AI recommendations", isAI: true },
         { name: "History", href: "/history", icon: Clock, tooltip: "Watch History" },
         { name: "Trending", href: "/browse?sort_by=popularity.desc", icon: TrendingUp, tooltip: "Trending Now" },
         { name: "Upcoming", href: "/browse?sort_by=primary_release_date.desc", icon: Calendar, tooltip: "Upcoming Releases" },
@@ -102,7 +102,7 @@ export default function DesktopSidebar() {
         if (item.name === "Upcoming") return isUpcomingRoute;
         if (item.name === "Browse") return pathname === "/browse" && !isTrendingRoute && !isUpcomingRoute && !genreId;
         if (item.name === "Genres") return pathname === "/genres" || pathname?.startsWith("/genre/") || (pathname === "/browse" && Boolean(genreId));
-        if (item.name === "Catalog Discovery") return pathname === "/discover";
+        if (item.name === "AI Discovery") return pathname === "/discover";
         if (item.name === "History") return pathname === "/history";
         if (item.name === "Favorites") return pathname === "/watchlist";
         return pathname === item.href || (item.href !== "/" && pathname?.startsWith(item.href));

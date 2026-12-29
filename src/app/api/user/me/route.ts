@@ -1,17 +1,36 @@
-import { getAccountSession, privateJson, routeError } from '@/lib/account-route';
+import { NextResponse } from 'next/server';
+import { cookies } from 'next/headers';
+import { verifyToken } from '@/lib/auth';
 import connectToDatabase from '@/lib/db';
 import { User } from '@/models/User';
 
 export async function GET() {
   try {
-    const session = await getAccountSession();
-    if (!session) return privateJson({ user: null });
+    const cookieStore = await cookies();
+    const token = cookieStore.get('toonplayer_session')?.value;
+
+    if (!token) {
+      // Guest user — return silent 200 so browser doesn't log a 401
+      return NextResponse.json({ user: null });
+    }
+
+    const payload = await verifyToken(token);
+    if (!payload || !payload.userId) {
+      // Invalid or expired token — clear it silently
+      return NextResponse.json({ user: null });
+    }
+
     await connectToDatabase();
-    const user = await User.findById(session.userId).select('name email avatar role history watchlist').maxTimeMS(5000).lean();
-    if (!user) return privateJson({ user: null });
-    return privateJson({ user: {
-      id: session.profileId, name: user.name, email: user.email, avatar: user.avatar,
-      role: user.role, history: user.history, watchlist: user.watchlist,
-    } });
-  } catch (err) { return routeError(err); }
+    const user = await User.findById(payload.userId).select('-password');
+
+    if (!user) {
+      // Account deleted — return null silently
+      return NextResponse.json({ user: null });
+    }
+
+    return NextResponse.json({ user });
+  } catch (error) {
+    console.error('Error fetching profile:', error);
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+  }
 }

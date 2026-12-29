@@ -1,48 +1,34 @@
 import * as jose from 'jose';
 
+const JWT_SECRET = new TextEncoder().encode(
+  process.env.JWT_SECRET || 'toon-player-super-secret-key-change-me'
+);
+
 export interface JWTPayload {
   userId: string;
   email: string;
   role: string;
 }
 
-function jwtSecret(): Uint8Array {
-  const secret = process.env.JWT_SECRET;
-  if (!secret || Buffer.byteLength(secret, 'utf8') < 32 || secret === 'toon-player-super-secret-key-change-me') {
-    throw new Error('Legacy authentication is not configured');
-  }
-  return new TextEncoder().encode(secret);
-}
-
-export function isLegacyAuthConfigured(): boolean {
-  try { jwtSecret(); return true; } catch { return false; }
-}
-
-function validPayload(payload: Record<string, unknown>): payload is Record<string, unknown> & JWTPayload {
-  return typeof payload.userId === 'string' && /^[a-f\d]{24}$/i.test(payload.userId)
-    && typeof payload.email === 'string' && payload.email.length <= 254 && payload.email.includes('@')
-    && typeof payload.role === 'string' && ['user', 'admin'].includes(payload.role);
-}
-
+/**
+ * Signs a new JWT token for a user session.
+ */
 export async function signToken(payload: JWTPayload): Promise<string> {
-  if (!validPayload({ ...payload })) throw new Error('Invalid session payload');
-  return new jose.SignJWT({ ...payload })
+  return await new jose.SignJWT({ ...payload })
     .setProtectedHeader({ alg: 'HS256' })
     .setIssuedAt()
-    .setExpirationTime('24h')
-    .sign(jwtSecret());
+    .setExpirationTime('24h') // Session expires in 24 hours
+    .sign(JWT_SECRET);
 }
 
+/**
+ * Verifies and decodes a JWT token.
+ */
 export async function verifyToken(token: string): Promise<JWTPayload | null> {
-  if (typeof token !== 'string' || token.length > 4096) return null;
   try {
-    const { payload } = await jose.jwtVerify(token, jwtSecret(), {
-      algorithms: ['HS256'],
-      requiredClaims: ['iat', 'exp'],
-      maxTokenAge: '24h',
-      clockTolerance: 5,
-    });
-    if (!validPayload(payload)) return null;
-    return { userId: payload.userId, email: payload.email, role: payload.role };
-  } catch { return null; }
+    const { payload } = await jose.jwtVerify(token, JWT_SECRET);
+    return payload as unknown as JWTPayload;
+  } catch (err) {
+    return null;
+  }
 }

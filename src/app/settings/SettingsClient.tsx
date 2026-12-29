@@ -1,7 +1,5 @@
 "use client";
 
-import { PillGlide } from "@/components/MicroInteractions";
-
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { 
@@ -42,17 +40,20 @@ const NOTIF_CATEGORIES: { key: keyof NotificationPreferences; label: string; des
     { key: 'aiSmartAlerts', label: 'AI Smart Alerts', desc: 'Personalized nudges based on your watch patterns', icon: Brain, color: 'text-pink-400', toggleColor: 'bg-gradient-to-r from-accent to-accent-secondary' },
 ];
 
-function ToggleSwitch({ value, onChange, color = "bg-accent", label }: { value: boolean; onChange: (v: boolean) => void; color?: string; label: string }) {
+function ToggleSwitch({ value, onChange, color = "bg-accent" }: { value: boolean; onChange: (v: boolean) => void; color?: string }) {
     return (
         <button
             type="button"
             role="switch"
             aria-checked={value}
-            aria-label={label} data-tp-toggle
             onClick={() => onChange(!value)}
             className={`w-12 h-6 rounded-full p-1 transition-colors shrink-0 ${value ? color : 'bg-zinc-700'} cursor-pointer`}
         >
-            <span className="tp-toggle-knob w-4 h-4 rounded-full bg-white shadow-md" data-on={value} />
+            <motion.div
+                className="w-4 h-4 rounded-full bg-white shadow-md animate-none"
+                animate={{ x: value ? 24 : 0 }}
+                transition={{ type: "spring", stiffness: 500, damping: 30 }}
+            />
         </button>
     );
 }
@@ -89,7 +90,6 @@ export default function SettingsClient() {
     // Appearance settings
     const [theme, setTheme] = useState("Midnight Purple");
     const [accentColor, setAccentColor] = useState("Red");
-    const [reduceMotion, setReduceMotion] = useState(false);
 
     // Accessibility settings
     const [subtitleSize, setSubtitleSize] = useState("Medium");
@@ -123,7 +123,6 @@ export default function SettingsClient() {
                 if (parsed.bufferSize) setBufferSize(parsed.bufferSize);
                 if (parsed.playbackSpeed) setPlaybackSpeed(parsed.playbackSpeed);
                 if (parsed.theme) setTheme(parsed.theme);
-                setReduceMotion(parsed.reduceMotion === true);
                 if (parsed.accentColor) setAccentColor(parsed.accentColor);
                 if (parsed.subtitleSize) setSubtitleSize(parsed.subtitleSize);
                 if (parsed.subtitleFont) setSubtitleFont(parsed.subtitleFont);
@@ -193,7 +192,6 @@ export default function SettingsClient() {
             case 'bufferSize': setBufferSize(value); break;
             case 'playbackSpeed': setPlaybackSpeed(value); break;
             case 'theme': setTheme(value); break;
-            case 'reduceMotion': setReduceMotion(value); break;
             case 'accentColor': setAccentColor(value); break;
             case 'subtitleSize': setSubtitleSize(value); break;
             case 'subtitleFont': setSubtitleFont(value); break;
@@ -203,7 +201,7 @@ export default function SettingsClient() {
     const handleSaveProfile = () => {
         if (!name.trim()) { toast.error("Name cannot be empty"); return; }
         setIsSaving(true);
-        try {
+        setTimeout(() => {
             let profileId = "";
             const activeProfileStr = localStorage.getItem("toonplayer_profile");
             if (activeProfileStr) {
@@ -220,7 +218,7 @@ export default function SettingsClient() {
                 store.syncProfile({ id: profileId, name: name.trim(), avatar: selectedAvatar });
                 
                 // Get the updated profile from the store to write complete fields to localStorage
-                const updated = useUserStore.getState().profiles.find(p => p.id === profileId);
+                const updated = store.profiles.find(p => p.id === profileId);
                 if (updated) {
                     localStorage.setItem("toonplayer_profile", JSON.stringify(updated));
                 }
@@ -229,8 +227,9 @@ export default function SettingsClient() {
             }
 
             window.dispatchEvent(new Event('profileUpdated'));
-            toast.success("Profile saved on this device");
-        } catch { toast.error("Could not save profile on this device"); } finally { setIsSaving(false); }
+            toast.success("Profile saved successfully!");
+            setIsSaving(false);
+        }, 600);
     };
 
     return (
@@ -254,15 +253,13 @@ export default function SettingsClient() {
             <div className="grid grid-cols-1 md:grid-cols-4 gap-6 items-start">
                 
                 {/* Left Column Tabs (Desktop) */}
-                <div className="tp-pills flex md:flex-col gap-1 overflow-x-auto md:overflow-x-visible pb-3 md:pb-0 hide-scrollbar bg-white/[0.02] md:bg-transparent p-2 md:p-0 rounded-2xl md:rounded-none border border-white/5 md:border-transparent shrink-0">
-                    <PillGlide activeKey={activeTab} />
+                <div className="flex md:flex-col gap-1 overflow-x-auto md:overflow-x-visible pb-3 md:pb-0 hide-scrollbar bg-white/[0.02] md:bg-transparent p-2 md:p-0 rounded-2xl md:rounded-none border border-white/5 md:border-transparent shrink-0">
                     {TABS.map(tab => {
                         const Icon = TAB_ICONS[tab];
                         const isActive = activeTab === tab;
                         return (
                             <button
                                 key={tab}
-                                data-pill-active={isActive} aria-pressed={isActive}
                                 onClick={() => setActiveTab(tab)}
                                 className={`flex items-center gap-3 px-4 py-3 text-xs font-black uppercase tracking-wider rounded-xl transition-all cursor-pointer whitespace-nowrap w-full text-left border ${
                                     isActive 
@@ -357,9 +354,88 @@ export default function SettingsClient() {
                             )}
 
                             {activeTab === 'Playback' && (
-                                <div className="space-y-3 bg-bg-card p-5 rounded-2xl border border-border-color">
-                                    <h3 className="font-bold text-white">Playback unavailable</h3>
-                                    <p className="text-sm text-zinc-300">No licensed playback provider is configured. Playback quality, autoplay, subtitles and server switching are not active.</p>
+                                <div className="space-y-6">
+                                    <div className="space-y-2">
+                                        <h3 className="text-base font-bold text-white flex items-center gap-2">
+                                            <Sliders className="w-5 h-5 text-purple-400" /> Playback Rules
+                                        </h3>
+                                        <p className="text-xs text-zinc-500 font-semibold">Tweak how media tracks play</p>
+                                    </div>
+                                    <div className="space-y-4 bg-white/[0.02] p-5 rounded-2xl border border-white/5">
+                                        <div className="flex items-center justify-between">
+                                            <div>
+                                                <p className="text-sm font-bold text-white">Video Quality Preference</p>
+                                                <p className="text-xs text-zinc-500">Select default stream quality</p>
+                                            </div>
+                                            <select 
+                                                value={quality} 
+                                                onChange={(e) => updateSetting('quality', e.target.value)}
+                                                className="bg-black border border-white/10 rounded-lg px-3 py-1.5 text-xs font-bold text-white outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                                            >
+                                                <option value="Auto">Auto Match</option>
+                                                <option value="1080p">1080p FHD</option>
+                                                <option value="720p">720p HD</option>
+                                            </select>
+                                        </div>
+
+                                        <div className="w-full h-px bg-white/5" />
+
+                                        <div className="flex items-center justify-between">
+                                            <div>
+                                                <p className="text-sm font-bold text-white">Buffer Size</p>
+                                                <p className="text-xs text-zinc-500">Video streaming network buffer chunk size</p>
+                                            </div>
+                                            <select 
+                                                value={bufferSize} 
+                                                onChange={(e) => updateSetting('bufferSize', e.target.value)}
+                                                className="bg-black border border-white/10 rounded-lg px-3 py-1.5 text-xs font-bold text-white outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                                            >
+                                                <option value="Small">Small (Fast Start)</option>
+                                                <option value="Standard">Standard (Balanced)</option>
+                                                <option value="Large">Large (High Cache)</option>
+                                            </select>
+                                        </div>
+
+                                        <div className="w-full h-px bg-white/5" />
+
+                                        <div className="flex items-center justify-between">
+                                            <div>
+                                                <p className="text-sm font-bold text-white">Playback Speed</p>
+                                                <p className="text-xs text-zinc-500">Preferred speed rate for video player</p>
+                                            </div>
+                                            <select 
+                                                value={playbackSpeed} 
+                                                onChange={(e) => updateSetting('playbackSpeed', e.target.value)}
+                                                className="bg-black border border-white/10 rounded-lg px-3 py-1.5 text-xs font-bold text-white outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                                            >
+                                                <option value="0.5">0.5x Slow</option>
+                                                <option value="1.0">1.0x Normal</option>
+                                                <option value="1.25">1.25x</option>
+                                                <option value="1.5">1.5x</option>
+                                                <option value="2.0">2.0x Fast</option>
+                                            </select>
+                                        </div>
+
+                                        <div className="w-full h-px bg-white/5" />
+
+                                        {[
+                                            { key: 'autoplay', label: 'Autoplay Next Episode', desc: 'Seamlessly start the next episode', value: autoplay, color: 'bg-accent' },
+                                            { key: 'autoSkip', label: 'Auto-skip Intro', desc: 'Automatically bypass anime openings', value: autoSkip, color: 'bg-blue-500' },
+                                            { key: 'smartSwitch', label: 'Smart Server Switching', desc: 'Auto-bypass broken or dead servers', value: smartSwitch, color: 'bg-accent' },
+                                            { key: 'aggressiveSandbox', label: 'Aggressive Ad-Blocker', desc: 'Prevents external popups and redirects', value: aggressiveSandbox, color: 'bg-red-500' },
+                                        ].map((item, i, arr) => (
+                                            <div key={item.key}>
+                                                <div className="flex items-center justify-between">
+                                                    <div>
+                                                        <p className="text-sm font-bold text-white">{item.label}</p>
+                                                        <p className="text-xs text-zinc-500">{item.desc}</p>
+                                                    </div>
+                                                    <ToggleSwitch value={item.value} onChange={(v) => updateSetting(item.key, v)} color={item.color} />
+                                                </div>
+                                                {i < arr.length - 1 && <div className="w-full h-px bg-white/5 mt-4" />}
+                                            </div>
+                                        ))}
+                                    </div>
                                 </div>
                             )}
 
@@ -389,7 +465,7 @@ export default function SettingsClient() {
                                                         className={`w-6 h-6 rounded-full border-2 transition-all cursor-pointer ${
                                                             accentColor === c.name ? 'border-white scale-110' : 'border-transparent opacity-80 hover:opacity-100'
                                                         }`}
-                                                        aria-label={c.name + " accent"} aria-pressed={accentColor === c.name} title={c.name}
+                                                        title={c.name}
                                                     />
                                                 ))}
                                             </div>
@@ -417,20 +493,102 @@ export default function SettingsClient() {
                             )}
 
                             {activeTab === 'Notifications' && (
-                                <div className="space-y-3 bg-bg-card p-5 rounded-2xl border border-border-color">
-                                    <h3 className="font-bold text-white">Notification availability</h3>
-                                    <p className="text-sm text-zinc-300">Automated episode, trending and recommendation alerts require an operational delivery service. They are not currently enabled.</p>
+                                <div className="space-y-6">
+                                    <div className="space-y-2">
+                                        <h3 className="text-base font-bold text-white flex items-center gap-2">
+                                            <Bell className="w-5 h-5 text-amber-400" /> Notifications
+                                        </h3>
+                                        <p className="text-xs text-zinc-500 font-semibold">Select notifications to receive</p>
+                                    </div>
+                                    <div className="bg-white/[0.02] rounded-2xl border border-white/5 divide-y divide-white/5">
+                                        {NOTIF_CATEGORIES.map(({ key, label, desc, icon: Icon, color, toggleColor }) => (
+                                            <div key={key} className="flex items-center justify-between p-4 gap-4">
+                                                <div className="flex items-center gap-3 flex-1 min-w-0">
+                                                    <div className="w-8 h-8 rounded-lg bg-white/5 flex items-center justify-center shrink-0">
+                                                        <Icon className={`w-4 h-4 ${color}`} />
+                                                    </div>
+                                                    <div className="min-w-0">
+                                                        <p className="text-sm font-bold text-white">{label}</p>
+                                                        <p className="text-[11px] text-zinc-500 truncate">{desc}</p>
+                                                    </div>
+                                                </div>
+                                                <ToggleSwitch
+                                                    value={preferences[key] ?? true}
+                                                    onChange={(v) => {
+                                                        updatePreference(key, v);
+                                                        toast.success(v ? `${label} alerts enabled` : `${label} alerts muted`);
+                                                    }}
+                                                    color={toggleColor}
+                                                />
+                                            </div>
+                                        ))}
+                                    </div>
                                 </div>
                             )}
 
                             {activeTab === 'Accessibility' && (
-                                <div className="space-y-4 bg-bg-card p-5 rounded-2xl border border-border-color">
-                                    <h3 className="font-bold text-white">Accessibility and performance</h3>
-                                    <div className="flex items-center justify-between gap-4">
-                                        <div><p className="font-bold text-white">Reduce animations</p><p className="text-sm text-zinc-400">Reduce motion and decorative effects throughout the site.</p></div>
-                                        <ToggleSwitch label="Reduce animations" value={reduceMotion} onChange={v=>updateSetting("reduceMotion",v)} />
+                                <div className="space-y-6">
+                                    <div className="space-y-2">
+                                        <h3 className="text-base font-bold text-white flex items-center gap-2">
+                                            <AccessIcon className="w-5 h-5 text-emerald-400" /> Accessibility
+                                        </h3>
+                                        <p className="text-xs text-zinc-500 font-semibold">Accessibility & player keyboard hotkeys</p>
                                     </div>
-                                    <p className="text-sm text-zinc-300">Ctrl+K or Command+K opens search. R opens Surprise Me.</p>
+                                    <div className="space-y-4 bg-white/[0.02] p-5 rounded-2xl border border-white/5">
+                                        <div className="flex items-center justify-between">
+                                            <div className="flex items-center gap-2">
+                                                <div>
+                                                    <p className="text-sm font-bold text-white">Subtitle Text Size</p>
+                                                    <p className="text-xs text-zinc-500">Configure media track font sizing</p>
+                                                </div>
+                                            </div>
+                                            <select 
+                                                value={subtitleSize} 
+                                                onChange={(e) => updateSetting('subtitleSize', e.target.value)}
+                                                className="bg-black border border-white/10 rounded-lg px-3 py-1.5 text-xs font-bold text-white outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                                            >
+                                                <option value="Small">Small</option>
+                                                <option value="Medium">Medium</option>
+                                                <option value="Large">Large</option>
+                                                <option value="Extra Large">Extra Large</option>
+                                            </select>
+                                        </div>
+
+                                        <div className="w-full h-px bg-white/5" />
+
+                                        <div className="flex items-center justify-between">
+                                            <div>
+                                                <p className="text-sm font-bold text-white">Subtitle Font Family</p>
+                                                <p className="text-xs text-zinc-500">Choose typeface for subtitles</p>
+                                            </div>
+                                            <select 
+                                                value={subtitleFont} 
+                                                onChange={(e) => updateSetting('subtitleFont', e.target.value)}
+                                                className="bg-black border border-white/10 rounded-lg px-3 py-1.5 text-xs font-bold text-white outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                                            >
+                                                <option value="Sora">Sora (Default)</option>
+                                                <option value="Sans-Serif">Sans-Serif</option>
+                                                <option value="Serif">Serif</option>
+                                                <option value="Monospace">Monospace</option>
+                                            </select>
+                                        </div>
+
+                                        <div className="w-full h-px bg-white/5" />
+
+                                        {/* Keyboard Shortcuts Guide */}
+                                        <div className="space-y-3">
+                                            <div className="flex items-center gap-2 text-zinc-400 font-bold text-xs uppercase">
+                                                <Keyboard className="w-4 h-4 text-amber-500" />
+                                                <span>Quick Keyboard Shortcuts</span>
+                                            </div>
+                                            <div className="grid grid-cols-2 gap-2 p-3 bg-black/40 rounded-xl border border-white/5 text-[11px] text-zinc-400 font-semibold leading-relaxed">
+                                                <div><kbd className="px-1.5 py-0.5 bg-zinc-800 rounded text-white mr-1.5 font-sans">Space</kbd> Play / Pause</div>
+                                                <div><kbd className="px-1.5 py-0.5 bg-zinc-800 rounded text-white mr-1.5 font-sans">F</kbd> Toggle Fullscreen</div>
+                                                <div><kbd className="px-1.5 py-0.5 bg-zinc-800 rounded text-white mr-1.5 font-sans">R</kbd> Surprise Me modal</div>
+                                                <div><kbd className="px-1.5 py-0.5 bg-zinc-800 rounded text-white mr-1.5 font-sans">Ctrl K</kbd> Search Palette</div>
+                                            </div>
+                                        </div>
+                                    </div>
                                 </div>
                             )}
                         </motion.div>

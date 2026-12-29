@@ -1,7 +1,7 @@
 {
-  "name": "ToonPlayer",
+  "name": "ToonPlayer — Watch Free Anime, Movies & TV Shows",
   "short_name": "ToonPlayer",
-  "description": "Discover information about anime, movies and television series.",
+  "description": "Watch anime, movies and TV shows online in HD. Discover trending anime, latest episodes and premium streaming experience on ToonPlayer.",
   "theme_color": "#0b0b0f",
   "background_color": "#07080c",
   "display": "standalone",

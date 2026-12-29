@@ -156,7 +156,7 @@ export const PROVIDERS: ProviderInfo[] = [
     },
     {
         slug: "toonplayer",
-        label: "ToonPlayer Catalogue",
+        label: "ToonPlayer Originals",
         shortLabel: "ToonPlayer",
         color: "text-accent",
         glowColor: "rgba(88,101,242,0.55)",

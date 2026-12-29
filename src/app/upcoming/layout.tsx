@@ -1,6 +1,9 @@
-import { privateMetadata } from "@/lib/seo/site";
+import { Metadata } from "next";
 
-export const metadata = privateMetadata('Upcoming releases', 'Redirect to the corresponding information page.');
+export const metadata: Metadata = {
+    title: "Upcoming Releases | ToonPlayer",
+    description: "Anticipated new movies, anime, and television series releasing soon on ToonPlayer.",
+};
 
 export default function UpcomingLayout({ children }: { children: React.ReactNode }) {
     return <>{children}</>;

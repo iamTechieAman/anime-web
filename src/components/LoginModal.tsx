@@ -1,14 +1,14 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { useSignIn, useUser, useClerk, useAuthConfigured } from "@/context/OptionalAuth";
+import { useSignIn, useUser, useClerk } from "@clerk/nextjs";
 import { useRouter } from "next/navigation";
 import { Play, X, User, Check, Mail } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import toast from "react-hot-toast";
 import ModalPortal from "./ModalPortal";
 import { useUserStore } from "@/store/userStore";
-
+import { isClerkConfigured } from "@/lib/clerkConfig";
 
 const ProfileAvatar = ({ src, alt }: { src?: string | null, alt?: string | null }) => {
   const [error, setError] = useState(false);
@@ -70,11 +70,10 @@ export default function LoginModal({ isOpen, onClose }: LoginModalProps) {
   }, [isOpen]);
 
   const { openSignIn } = useClerk();
-  const authConfigured = useAuthConfigured();
 
   const handleClerkFullSignIn = () => {
     onClose();
-    if (!authConfigured) {
+    if (!isClerkConfigured()) {
       toast("Account login is currently unavailable in this environment. You can continue browsing freely as a guest.", {
         icon: "ℹ️",
         duration: 5000,
@@ -97,7 +96,7 @@ export default function LoginModal({ isOpen, onClose }: LoginModalProps) {
   };
 
   const handleOAuth = (strategy: "oauth_google" | "oauth_github" | "oauth_discord") => {
-    if (!authConfigured) {
+    if (!isClerkConfigured()) {
       toast("Authentication service is not configured in this environment. You can continue as Guest.", {
         icon: "ℹ️",
         duration: 5000,

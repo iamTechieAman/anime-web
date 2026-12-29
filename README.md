@@ -1,7 +1,3 @@
-# ToonPlayer current audit release — 30 December 2026
-
-**Current development behavior:** metadata discovery and personal lists; no verified licensed playback providers configured. Unsafe legacy stream/download/proxy routes are disabled. The historical feature/changelog material below describes earlier releases, not a promise of current playback access. See [global audit and testing](TOONPLAYER-AUDIT-2026-12-30.md) and [metadata integration requirements](METADATA-AUDIT.md).
-
 <p align="center">
   <img src="public/logo.webp" alt="ToonPlayer Logo" width="80" />
 </p>
@@ -374,7 +370,7 @@ JWT_SECRET=your-random-secret-string-here
 NEXT_PUBLIC_VAPID_KEY=
 VAPID_PRIVATE_KEY=
 
-# TMDB API (your own authorized server-side key; never commit it)
+# TMDB API (default key included, but you can use your own)
 TMDB_API_KEY=your_tmdb_api_key
 
 # Google Gemini API (for AI Discovery)

@@ -1,6 +1,9 @@
-import { publicMetadata } from "@/lib/seo/site";
+import { Metadata } from "next";
 
-export const metadata = publicMetadata('/privacy');
+export const metadata: Metadata = {
+    title: "Privacy Policy | ToonPlayer",
+    description: "Learn how ToonPlayer handles privacy, local device storage, and data protection.",
+};
 
 export default function Layout({ children }: { children: React.ReactNode }) {
     return <>{children}</>;

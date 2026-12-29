@@ -1,6 +1,9 @@
-import { privateMetadata } from "@/lib/seo/site";
+import { Metadata } from "next";
 
-export const metadata = privateMetadata('Copyright policy', 'Redirect to the corresponding information page.');
+export const metadata: Metadata = {
+    title: "DMCA Policy | ToonPlayer",
+    description: "Copyright and DMCA takedown procedures for ToonPlayer.",
+};
 
 export default function DmcaLayout({ children }: { children: React.ReactNode }) {
     return <>{children}</>;

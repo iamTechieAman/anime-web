@@ -16,7 +16,7 @@ export default function Footer() {
                         <Logo />
                     </div>
                     <p className="text-xs text-zinc-400 max-w-sm sm:max-w-md leading-relaxed">
-                        Discover movie, television and anime metadata, and organize your personal watchlist. This product uses the TMDB API but is not endorsed or certified by TMDB.
+                        This site does not store files on its servers. All contents are indexed from non-affiliated third parties. Powered by TMDB.
                     </p>
                 </div>
 
